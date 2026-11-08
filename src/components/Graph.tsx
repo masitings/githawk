@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, CircleCheck, CircleDot, CircleX, Cloud, Laptop, Tag } from "lucide-react";
-import { api, date, lane, short, type CheckState, type Opened, type RefLabel, type Row } from "@/lib/api";
+import { api, date, lane, short, type BisectTerm, type CheckState, type Opened, type RefLabel, type Row } from "@/lib/api";
 import { WithMenu, type MenuItem } from "@/components/Menu";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import {
@@ -47,10 +47,12 @@ type Props = {
   onOpenRef: (ref: RefLabel) => void;
   /** CI status by branch name, for branches with an open pull request. */
   checks: Record<string, CheckState>;
+  bisect: Record<string, BisectTerm>;
   /** Photo URLs by lowercased commit email; null when the remote isn't on GitHub. */
   avatars: Record<string, string> | null;
 };
 
+const BISECT_STYLE = { bad: "bg-[var(--diff-del-strong)] text-del", good: "bg-[var(--diff-add-strong)] text-add", skip: "bg-raised text-muted-foreground" };
 const CHECK_ICON = { success: CircleCheck, failure: CircleX, pending: CircleDot };
 const CHECK_TEXT = { success: "Checks passed", failure: "Checks failed", pending: "Checks running" };
 export function CheckBadge({ state }: { state: CheckState | undefined }) {
@@ -364,7 +366,12 @@ export function Graph(p: Props) {
                     {ui.graphRefs && <Pills row={r} refMenu={p.refMenu} onDropRef={p.onDropRef} onOpenRef={p.onOpenRef} more={more} checks={p.checks} />}
                   </div>
                   <div className="shrink-0" style={{ width: graphW }} />
-                  <span className="min-w-40 flex-1 truncate pr-3">{r.summary}</span>
+                  <span className="min-w-40 flex-1 truncate pr-3">
+                    {p.bisect[r.id] && (
+                      <span className={`mr-2 rounded px-1.5 py-px text-[11px] font-semibold uppercase ${BISECT_STYLE[p.bisect[r.id]]}`}>{p.bisect[r.id]}</span>
+                    )}
+                    {r.summary}
+                  </span>
                   {ui.graphSha && <span className="w-18 min-w-0 truncate pr-2 font-mono text-xs text-dim">{short(r.id)}</span>}
                   {ui.graphAuthor && <span className="w-30 min-w-0 truncate pr-2 text-xs text-muted-foreground">{r.author}</span>}
                   {ui.graphDate && (

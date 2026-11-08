@@ -199,7 +199,7 @@ async fn apply_lines(
 async fn run_op(app: AppHandle, root: String, op: Op, running: State<'_, Running>) -> Res<()> {
     let cmds = op.commands()?;
     let dir = PathBuf::from(&root);
-    let before = oplog::snapshot(&root).ok();
+    let before = op.undoable().then(|| oplog::snapshot(&root).ok()).flatten();
     let result = if op.is_long() {
         let mut r = Ok(());
         for c in cmds {

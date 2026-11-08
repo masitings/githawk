@@ -149,6 +149,13 @@ pub enum Op {
     Revert {
         ids: Vec<String>,
     },
+    /// `term` is "good", "bad" or "skip"; `start` begins a new bisect first.
+    Bisect {
+        term: String,
+        id: String,
+        #[serde(default)]
+        start: bool,
+    },
     LfsPull,
     SubmoduleAdd {
         url: String,
@@ -235,6 +242,7 @@ impl Op {
             Op::CherryPick { ids } => format!("Cherry-pick {} commit(s)", ids.len()),
             Op::Revert { ids } => format!("Revert {} commit(s)", ids.len()),
             Op::Reset { id, .. } => format!("Reset to {}", short(id)),
+            Op::Bisect { term, id, .. } => format!("Bisect: mark {} {term}", short(id)),
             Op::LfsPull => "LFS pull".into(),
             Op::SubmoduleAdd { path, url } if path.is_empty() => format!("Add submodule {url}"),
             Op::SubmoduleAdd { path, .. } => format!("Add submodule {path}"),
@@ -261,6 +269,15 @@ impl Op {
                 | Op::SubmoduleAdd { .. }
                 | Op::SubmoduleUpdate { .. }
         )
+    }
+
+    /// Bisect moves HEAD on its own; restoring refs under it would desync git's bisect state.
+    pub fn undoable(&self) -> bool {
+        match self {
+            Op::Bisect { .. } => false,
+            Op::Abort { state } => state != "bisect",
+            _ => true,
+        }
     }
 
     /// The git invocations for this op, run in order.
@@ -325,6 +342,7 @@ impl Op {
             }
             Op::Merge { name } => a(&["merge", "--no-edit", arg(name)?]),
             Op::Rebase { onto } => a(&["rebase", arg(onto)?]),
+            Op::Abort { state } if state == "bisect" => a(&["bisect", "reset"]),
             Op::Abort { state } => a(&[sequencer(state)?, "--abort"]),
             Op::Continue { state } if state == "merge" => a(&["commit", "--no-edit"]),
             Op::Continue { state } => a(&[sequencer(state)?, "--continue"]),
@@ -397,6 +415,17 @@ impl Op {
             }
             Op::CherryPick { ids } => with_args(a(&["cherry-pick"]), ids)?,
             Op::Revert { ids } => with_args(a(&["revert", "--no-edit"]), ids)?,
+            Op::Bisect { term, id, start } => {
+                let term = match term.as_str() {
+                    "good" | "bad" | "skip" => term.as_str(),
+                    _ => return Err(format!("Unknown bisect term {term:?}")),
+                };
+                let mark = a(&["bisect", term, arg(id)?]);
+                if *start {
+                    return Ok(vec![a(&["bisect", "start"]), mark]);
+                }
+                mark
+            }
             Op::LfsPull => a(&["lfs", "pull"]),
             Op::SubmoduleAdd { url, path } => {
                 let mut v = a(&["submodule", "add", "--", arg(url.trim())?]);
@@ -860,6 +889,71 @@ mod tests {
                 "main"
             ]
         );
+    }
+
+    #[test]
+    fn bisect_finds_first_bad_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        let root = p.to_str().unwrap();
+        let git = |args: &[&str]| run(p, args, None).unwrap();
+        let op = |json: &str| {
+            let op: Op = serde_json::from_str(json).unwrap();
+            for c in op.commands().unwrap() {
+                let args: Vec<&str> = c.iter().map(String::as_str).collect();
+                run(p, &args, None).unwrap_or_else(|e| panic!("{json}: {e}"));
+            }
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["config", "user.email", "t@t"]);
+        git(&["config", "user.name", "t"]);
+        let mut ids = Vec::new();
+        for i in 0..8 {
+            std::fs::write(
+                p.join("v"),
+                format!("{i} {}", if i >= 5 { "bad" } else { "ok" }),
+            )
+            .unwrap();
+            git(&["add", "v"]);
+            git(&["commit", "-qm", &i.to_string()]);
+            ids.push(git(&["rev-parse", "HEAD"]).trim().to_owned());
+        }
+        op(&format!(
+            r#"{{"op":"bisect","term":"bad","id":"{}","start":true}}"#,
+            ids[7]
+        ));
+        op(&format!(
+            r#"{{"op":"bisect","term":"good","id":"{}"}}"#,
+            ids[0]
+        ));
+        let st = crate::repo::status(root).unwrap();
+        assert_eq!(st.state, "bisect");
+        assert_eq!(st.bisect.as_ref().unwrap().remaining, 7);
+        loop {
+            let st = crate::repo::status(root).unwrap();
+            if let Some(found) = st.bisect.unwrap().found {
+                assert_eq!(found, ids[5]);
+                break;
+            }
+            let head = git(&["rev-parse", "HEAD"]).trim().to_owned();
+            let term = if std::fs::read_to_string(p.join("v"))
+                .unwrap()
+                .ends_with("bad")
+            {
+                "bad"
+            } else {
+                "good"
+            };
+            op(&format!(
+                r#"{{"op":"bisect","term":"{term}","id":"{head}"}}"#
+            ));
+        }
+        let reset: Op = serde_json::from_str(r#"{"op":"abort","state":"bisect"}"#).unwrap();
+        assert!(!reset.undoable());
+        op(r#"{"op":"abort","state":"bisect"}"#);
+        let st = crate::repo::status(root).unwrap();
+        assert_eq!((st.state, st.branch.as_deref()), ("clean", Some("main")));
+        assert!(st.bisect.is_none());
     }
 
     #[test]
