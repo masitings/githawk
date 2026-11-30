@@ -193,17 +193,17 @@ export function Graph(p: Props) {
     for (let i = Math.max(start, off); i <= end; i++) {
       const r = row(i - off);
       if (!r) continue;
-      for (const e of r.edges) {
+      // Straight lanes go last so a line bending into an occupied lane is covered by that lane's own colour.
+      for (const e of [...r.edges].sort((a, b) => Number(a.from === a.to) - Number(b.from === b.to))) {
         const [x1, y1, x2, y2] = [x(e.from), y(i), x(e.to), y(i + 1)];
         const s = Math.sign(x2 - x1);
         ctx.strokeStyle = color(e.color);
         ctx.beginPath();
         ctx.moveTo(x1, y1);
-        // Bend at the upper row, except into a lane that already runs straight down here, which the line would cover.
-        const busy = r.edges.some((o) => o !== e && o.from === e.to && o.to === e.to);
         if (s === 0) {
           ctx.lineTo(x2, y2);
-        } else if (busy) {
+        } else if (e.from === r.col && r.parents.length === 1) {
+          // A branch's first commit returns to its base lane: stay in its own lane and turn into the parent's row.
           ctx.lineTo(x1, y2 - R);
           ctx.quadraticCurveTo(x1, y2, x1 + s * R, y2);
           ctx.lineTo(x2, y2);
