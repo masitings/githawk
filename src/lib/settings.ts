@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { api, setDateStyle, type AiTask, type DateStyle, type MergeMethod, type Server } from "@/lib/api";
+import { getLanguage, setLanguagePrefs, setResolvedLanguage, type Language } from "@/lib/i18n";
 
 export type Profile = {
   id: string;
@@ -24,6 +25,8 @@ export type Settings = {
   showChecks: boolean;
   terminal: TerminalPrefs;
   ui: UiPrefs;
+  /** Language shown in the UI; the backend resolves the system locale when `useSystem` is on. */
+  language: { useSystem: boolean; selected: Language };
   /** `x`/`y` are pixels from the window's bottom-right corner. */
   pet: { enabled: boolean; id: string; size: number; x: number; y: number };
 };
@@ -114,6 +117,7 @@ const DEFAULT: Settings = {
     pushAfterCommit: false,
   },
   terminal: { font: "JetBrains Mono Variable", fontSize: 12, lineHeight: 1, cursor: "block", blink: true, dimUnfocused: false },
+  language: { useSystem: false, selected: getLanguage() },
 };
 
 const KEY = "githawk.settings";
@@ -121,7 +125,7 @@ const KEY = "githawk.settings";
 function read(): Settings {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    return s ? { ...DEFAULT, ...s, shortcuts: { ...DEFAULT_SHORTCUTS, ...s.shortcuts }, ai: { ...DEFAULT.ai, ...s.ai }, terminal: { ...DEFAULT.terminal, ...s.terminal }, pet: { ...DEFAULT.pet, ...s.pet }, ui: { ...DEFAULT.ui, ...s.ui } } : DEFAULT;
+    return s ? { ...DEFAULT, ...s, shortcuts: { ...DEFAULT_SHORTCUTS, ...s.shortcuts }, ai: { ...DEFAULT.ai, ...s.ai }, terminal: { ...DEFAULT.terminal, ...s.terminal }, pet: { ...DEFAULT.pet, ...s.pet }, ui: { ...DEFAULT.ui, ...s.ui }, language: { ...DEFAULT.language, ...s.language } } : DEFAULT;
   } catch {
     return DEFAULT;
   }
@@ -166,6 +170,10 @@ const dark = matchMedia("(prefers-color-scheme: dark)");
 
 export function applySettings() {
   setDateStyle(current.ui.dates);
+  const token = setLanguagePrefs(current.language);
+  api.resolveLanguage(current.language)
+    .then((lang) => setResolvedLanguage(lang as Language, token))
+    .catch(() => {});
   const t = current.theme;
   document.documentElement.classList.toggle("dark", t === "dark" || (t === "system" && dark.matches));
   const p = activeProfile();

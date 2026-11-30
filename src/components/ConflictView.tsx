@@ -5,8 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { compose, parseConflicts, type Choice, type Seg } from "@/lib/conflicts";
+import { useT } from "@/lib/i18n";
 
 export function ConflictView({ root, path, onClose }: { root: string; path: string; onClose: () => void }) {
+  const t = useT();
   const [segs, setSegs] = useState<Seg[] | null>(null);
   const [choices, setChoices] = useState<Choice[]>([]);
   const [result, setResult] = useState("");
@@ -41,7 +43,7 @@ export function ConflictView({ root, path, onClose }: { root: string; path: stri
     setSaving(true);
     try {
       await api.resolve(root, path, result);
-      toast.success(`${path} resolved and staged`);
+      toast.success(t("{path} resolved and staged", { path }));
       onClose();
     } catch (e) {
       toast.error(String(e));
@@ -53,21 +55,21 @@ export function ConflictView({ root, path, onClose }: { root: string; path: stri
   const unresolved = /^(<<<<<<<|>>>>>>>)/m.test(result);
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={`Resolve conflicts in ${path}`}>
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t("Resolve conflicts in {path}", { path })}>
       <header className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-sm">
-        <span className="truncate font-medium">Resolve {path}</span>
+        <span className="truncate font-medium">{t("Resolve {path}", { path })}</span>
         <span className="text-xs text-muted-foreground">
-          {blocks.length} conflict{blocks.length === 1 ? "" : "s"}
+          {blocks.length === 1 ? t("{count} conflict", { count: blocks.length }) : t("{count} conflicts", { count: blocks.length })}
         </span>
         <span className="ml-auto flex gap-1">
           <Button size="xs" variant="outline" onClick={() => chooseAll("ours")} disabled={!blocks.length}>
-            Take all ours
+            {t("Take all ours")}
           </Button>
           <Button size="xs" variant="outline" onClick={() => chooseAll("theirs")} disabled={!blocks.length}>
-            Take all theirs
+            {t("Take all theirs")}
           </Button>
         </span>
-        <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("Close")} onClick={onClose}>
           <X />
         </Button>
       </header>
@@ -75,11 +77,11 @@ export function ConflictView({ root, path, onClose }: { root: string; path: stri
         {blocks.map((b, i) => (
           <div key={i} className="border-b p-3">
             <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
-              Conflict {i + 1}
+              {t("Conflict {count}", { count: i + 1 })}
               <span className="ml-auto flex gap-1">
                 {(["ours", "theirs", "both"] as const).map((c) => (
                   <Button key={c} size="xs" variant={choices[i] === c ? "default" : "outline"} aria-pressed={choices[i] === c} onClick={() => choose(i, c)}>
-                    {c === "both" ? "Both" : c === "ours" ? "Ours" : "Theirs"}
+                    {c === "both" ? t("Both") : c === "ours" ? t("Ours") : t("Theirs")}
                   </Button>
                 ))}
               </span>
@@ -90,10 +92,10 @@ export function ConflictView({ root, path, onClose }: { root: string; path: stri
                   ["Ours", b.oursLabel, b.ours, "var(--diff-add)"],
                   ["Theirs", b.theirsLabel, b.theirs, "var(--diff-del)"],
                 ] as const
-              ).map(([title, label, text, bg]) => (
-                <figure key={title} className="min-w-0 rounded border">
+              ).map(([side, label, text, bg]) => (
+                <figure key={side} className="min-w-0 rounded border">
                   <figcaption className="truncate border-b px-2 py-1 font-sans text-muted-foreground">
-                    {title} <span className="opacity-70">{label}</span>
+                    {t(side)} <span className="opacity-70">{label}</span>
                   </figcaption>
                   <pre className="overflow-auto p-2 whitespace-pre" style={{ background: bg }}>
                     {text || " "}
@@ -103,17 +105,17 @@ export function ConflictView({ root, path, onClose }: { root: string; path: stri
             </div>
           </div>
         ))}
-        {segs && !blocks.length && <p className="p-3 text-sm text-muted-foreground">No conflict markers left in this file.</p>}
+        {segs && !blocks.length && <p className="p-3 text-sm text-muted-foreground">{t("No conflict markers left in this file.")}</p>}
       </div>
       <div className="grid shrink-0 gap-2 border-t p-3">
         <label className="text-xs text-muted-foreground" htmlFor="merge-result">
-          Result (editable; picking a side again rebuilds it)
+          {t("Result (editable; picking a side again rebuilds it)")}
         </label>
         <Textarea id="merge-result" className="h-56 font-mono text-xs" value={result} onChange={(e) => setResult(e.currentTarget.value)} />
         <div className="flex items-center gap-2">
-          {unresolved && <span className="text-xs text-destructive">Conflict markers remain.</span>}
+          {unresolved && <span className="text-xs text-destructive">{t("Conflict markers remain.")}</span>}
           <Button className="ml-auto" disabled={saving || unresolved} onClick={save}>
-            Save and mark resolved
+            {t("Save and mark resolved")}
           </Button>
         </div>
       </div>

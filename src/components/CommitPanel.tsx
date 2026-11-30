@@ -7,6 +7,7 @@ import { WithMenu, type MenuItem } from "@/components/Menu";
 import { ago } from "@/components/StatusBar";
 import { avatarUrl } from "@/lib/avatars";
 import { aiRun } from "@/lib/settings";
+import { useT } from "@/lib/i18n";
 
 type Props = {
   root: string;
@@ -18,25 +19,25 @@ type Props = {
   avatars: Record<string, string> | null;
 };
 
-const SIGNED: Record<string, [string, string]> = {
-  G: ["signed", "text-[var(--lane-3)]"],
-  U: ["signed with an untrusted key", "text-[var(--lane-0)]"],
-  X: ["signature expired", "text-[var(--lane-0)]"],
-  Y: ["signing key expired", "text-[var(--lane-0)]"],
-  R: ["signing key revoked", "text-del"],
-  B: ["bad signature", "text-del"],
-  E: ["signed, can't verify", "text-muted-foreground"],
-};
+const signedMap = (t: (key: string) => string): Record<string, [string, string]> => ({
+  G: [t("signed"), "text-[var(--lane-3)]"],
+  U: [t("signed with an untrusted key"), "text-[var(--lane-0)]"],
+  X: [t("signature expired"), "text-[var(--lane-0)]"],
+  Y: [t("signing key expired"), "text-[var(--lane-0)]"],
+  R: [t("signing key revoked"), "text-del"],
+  B: [t("bad signature"), "text-del"],
+  E: [t("signed, can't verify"), "text-muted-foreground"],
+});
 
-const STATUS: Record<string, [string, string]> = {
-  A: ["Added", "var(--lane-3)"],
-  M: ["Modified", "var(--lane-1)"],
-  D: ["Deleted", "var(--lane-4)"],
-  R: ["Renamed", "var(--lane-2)"],
-  C: ["Copied", "var(--lane-2)"],
-  T: ["Type changed", "var(--lane-0)"],
-  U: ["Conflicted", "var(--lane-4)"],
-};
+const statusMap = (t: (key: string) => string): Record<string, [string, string]> => ({
+  A: [t("Added"), "var(--lane-3)"],
+  M: [t("Modified"), "var(--lane-1)"],
+  D: [t("Deleted"), "var(--lane-4)"],
+  R: [t("Renamed"), "var(--lane-2)"],
+  C: [t("Copied"), "var(--lane-2)"],
+  T: [t("Type changed"), "var(--lane-0)"],
+  U: [t("Conflicted"), "var(--lane-4)"],
+});
 
 const initials = (name: string) =>
   name
@@ -47,6 +48,7 @@ const initials = (name: string) =>
     .join("");
 
 export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatars }: Props) {
+  const t = useT();
   const [info, setInfo] = useState<CommitInfo | null>(null);
   const [files, setFiles] = useState<FileDiff[]>([]);
   const [sig, setSig] = useState<Signature | null>(null);
@@ -68,27 +70,33 @@ export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatar
     };
   }, [root, id]);
 
-  if (!info) return <p className="p-3 text-sm text-muted-foreground">Loading…</p>;
+  if (!info) return <p className="p-3 text-sm text-muted-foreground">{t("Loading…")}</p>;
   const [summary, ...rest] = info.message.trim().split("\n");
   const body = rest.join("\n").trim();
   const photo = avatars && !photoFailed ? avatarUrl(info.email, avatars) : undefined;
-  const signed = sig && SIGNED[sig.status];
+  const signed = sig && signedMap(t)[sig.status];
+  const parentLabel =
+    info.parents.length > 1
+      ? t("Merge of {count} parents", { count: info.parents.length })
+      : info.parents.length
+        ? t("Commit")
+        : t("Root commit");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex h-7 shrink-0 items-center gap-1 border-b bg-panel pr-1.5 pl-3.5">
         <div
           className="min-w-0 flex-1 truncate text-[12.5px] font-semibold"
-          title={`${info.id}\n${info.parents.length > 1 ? `Merge of ${info.parents.length} parents` : info.parents.length ? "Commit" : "Root commit"} · ${date(info.time)}`}
+          title={`${info.id}\n${parentLabel} · ${date(info.time)}`}
         >
-          {info.parents.length > 1 ? "Merge" : "Commit"} <span className="font-mono font-medium text-muted-foreground">{short(info.id)}</span>
+          {info.parents.length > 1 ? t("Merge") : t("Commit")} <span className="font-mono font-medium text-muted-foreground">{short(info.id)}</span>
         </div>
         <Button
           size="icon-xs"
           variant="ghost"
-          aria-label="Copy commit SHA"
-          title="Copy SHA"
-          onClick={() => navigator.clipboard.writeText(info.id).then(() => toast.success("SHA copied"))}
+          aria-label={t("Copy commit SHA")}
+          title={t("Copy SHA")}
+          onClick={() => navigator.clipboard.writeText(info.id).then(() => toast.success(t("SHA copied")))}
         >
           <Copy />
         </Button>
@@ -106,7 +114,7 @@ export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatar
               });
           }}
         >
-          {explain === "" ? <LoaderCircle className="animate-spin" /> : <Sparkles />} Explain
+          {explain === "" ? <LoaderCircle className="animate-spin" /> : <Sparkles />} {t("Explain")}
         </Button>
       </header>
 
@@ -115,14 +123,14 @@ export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatar
         {body && (
           <p
             tabIndex={0}
-            aria-label="Commit message body"
+            aria-label={t("Commit message body")}
             className="max-h-40 overflow-auto rounded-md border bg-panel-2 px-2.5 py-2 text-[12.5px] leading-[19px] whitespace-pre-wrap text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             {body}
           </p>
         )}
         {explain && (
-          <div className="max-h-64 overflow-auto rounded-md border bg-panel-2 p-2.5 text-[12.5px] leading-[19px] whitespace-pre-wrap" aria-label="AI explanation">
+          <div className="max-h-64 overflow-auto rounded-md border bg-panel-2 p-2.5 text-[12.5px] leading-[19px] whitespace-pre-wrap" aria-label={t("AI explanation")}>
             {explain}
           </div>
         )}
@@ -135,7 +143,7 @@ export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatar
               {info.author}
             </div>
             <div className="truncate text-dim">
-              authored {ago(info.time)}
+              {t("authored {time}", { time: ago(info.time) })}
               {signed && (
                 <>
                   {" · "}
@@ -148,7 +156,7 @@ export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatar
           </div>
         </div>
         <dl className="grid grid-cols-[70px_minmax(0,1fr)] gap-y-1.5 text-xs">
-          <dt className="text-dim">{info.parents.length > 1 ? "Parents" : "Parent"}</dt>
+          <dt className="text-dim">{info.parents.length > 1 ? t("Parents") : t("Parent")}</dt>
           <dd className="flex flex-wrap gap-2 font-mono">
             {info.parents.length ? (
               info.parents.map((p) => (
@@ -157,14 +165,14 @@ export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatar
                 </button>
               ))
             ) : (
-              <span className="text-dim">none</span>
+              <span className="text-dim">{t("none")}</span>
             )}
           </dd>
-          <dt className="text-dim">Email</dt>
+          <dt className="text-dim">{t("Email")}</dt>
           <dd className="truncate">{info.email}</dd>
           {info.committer !== info.author && (
             <>
-              <dt className="text-dim">Committer</dt>
+              <dt className="text-dim">{t("Committer")}</dt>
               <dd className="truncate">{info.committer}</dd>
             </>
           )}
@@ -189,13 +197,15 @@ function FileList({
   onOpen: (target: Target, path: string) => void;
   fileMenu: (path: string) => MenuItem[];
 }) {
+  const t = useT();
+  const statuses = statusMap(t);
   const added = files.reduce((n, f) => n + f.added, 0);
   const deleted = files.reduce((n, f) => n + f.deleted, 0);
   return (
     <>
       <div className="flex items-center gap-2 px-3.5 pt-2.5 pb-1.5">
         <span className="flex-1 text-[11px] font-semibold tracking-[0.7px] text-muted-foreground uppercase">
-          {files.length} file{files.length === 1 ? "" : "s"} changed
+          {t(files.length === 1 ? "{count} file changed" : "{count} files changed", { count: files.length })}
         </span>
         <span className="font-mono text-[11.5px] text-add">+{added}</span>
         <span className="font-mono text-[11.5px] text-del">−{deleted}</span>
@@ -203,14 +213,14 @@ function FileList({
       <ul className="min-h-0 flex-1 overflow-auto px-1 pb-2">
         {files.map((f) => {
           const active = open?.path === f.path && JSON.stringify(open.target) === JSON.stringify(target);
-          const [label, tone] = STATUS[f.status] ?? STATUS.M;
+          const [label, tone] = statuses[f.status] ?? statuses.M;
           const slash = f.path.lastIndexOf("/") + 1;
           return (
             <li key={f.path}>
               <WithMenu items={() => fileMenu(f.path)}>
                 <button
                   className={`flex h-[30px] w-full items-center gap-2 rounded-md px-3 text-left text-[12.5px] ${active ? "bg-raised" : "hover:bg-panel-2"}`}
-                  title={f.old_path ? `${f.old_path} → ${f.path}` : f.path}
+                  title={f.old_path ? t("{old} → {new}", { old: f.old_path, new: f.path }) : f.path}
                   onClick={() => onOpen(target, f.path)}
                 >
                   <span
@@ -225,7 +235,7 @@ function FileList({
                     {f.path.slice(slash)}
                   </span>
                   {f.binary ? (
-                    <span className="font-mono text-[11px] text-dim">bin</span>
+                    <span className="font-mono text-[11px] text-dim">{t("bin")}</span>
                   ) : (
                     <>
                       {f.added > 0 && <span className="font-mono text-[11px] text-add">+{f.added}</span>}
@@ -261,6 +271,7 @@ export function ComparePanel({
   onClose: () => void;
   fileMenu: (path: string) => MenuItem[];
 }) {
+  const t = useT();
   const [files, setFiles] = useState<FileDiff[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -277,20 +288,20 @@ export function ComparePanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex h-7 shrink-0 items-center gap-1 border-b bg-panel pr-1.5 pl-3.5">
-        <div className="min-w-0 flex-1 truncate text-[12.5px] font-semibold" title={`Changes from ${from} to ${to}`}>
-          Compare <span className="font-mono font-medium text-muted-foreground">{label(from)}</span> → <span className="font-mono font-medium text-muted-foreground">{label(to)}</span>
+        <div className="min-w-0 flex-1 truncate text-[12.5px] font-semibold" title={t("Changes from {from} to {to}", { from, to })}>
+          {t("Compare")} <span className="font-mono font-medium text-muted-foreground">{label(from)}</span> → <span className="font-mono font-medium text-muted-foreground">{label(to)}</span>
         </div>
-        <Button size="icon-xs" variant="ghost" aria-label="Swap sides" title="Swap sides" onClick={onSwap}>
+        <Button size="icon-xs" variant="ghost" aria-label={t("Swap sides")} title={t("Swap sides")} onClick={onSwap}>
           <ArrowLeftRight />
         </Button>
-        <Button size="icon-xs" variant="ghost" aria-label="Close comparison" onClick={onClose}>
+        <Button size="icon-xs" variant="ghost" aria-label={t("Close comparison")} onClick={onClose}>
           <X />
         </Button>
       </header>
       {files ? (
         <FileList files={files} target={{ kind: "range", from, to }} open={open} onOpen={onOpen} fileMenu={fileMenu} />
       ) : (
-        <p className="p-3 text-sm text-muted-foreground">Loading…</p>
+        <p className="p-3 text-sm text-muted-foreground">{t("Loading…")}</p>
       )}
     </div>
   );

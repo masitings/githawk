@@ -13,6 +13,7 @@ import {
 import { api } from "@/lib/api";
 import { addPet, browsePets, choosePet, usePets, type Mood } from "@/lib/pet";
 import { getSettings, setSettings, useSettings } from "@/lib/settings";
+import { useT } from "@/lib/i18n";
 
 const CELL_W = 192;
 const CELL_H = 208;
@@ -33,6 +34,7 @@ type Anim = keyof typeof ANIM;
 const IDLE_TO_WAITING_MS = 60_000;
 
 export function Pet({ onSettings }: { onSettings: () => void }) {
+  const t = useT();
   const pet = useSettings().pet;
   const pets = usePets();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -120,7 +122,7 @@ export function Pet({ onSettings }: { onSettings: () => void }) {
             ref={canvas}
             width={Math.round(w * dpr)}
             height={Math.round(h * dpr)}
-            aria-label="Pet"
+            aria-label={t("Pet")}
             className="fixed z-40 cursor-grab touch-none active:cursor-grabbing"
             style={{ width: w, height: h, right: pos.x, bottom: pos.y }}
             onPointerEnter={() => anim.current.name === "idle" || anim.current.name === "waiting" ? play("waving") : (lastActive.current = performance.now())}
@@ -152,11 +154,11 @@ export function Pet({ onSettings }: { onSettings: () => void }) {
         }
       />
       <ContextMenuContent className="w-60">
-        <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Pet</div>
-        <ContextMenuItem onClick={() => setSettings({ pet: { ...getSettings().pet, enabled: false } })}>Hide pet</ContextMenuItem>
+        <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{t("Pet")}</div>
+        <ContextMenuItem onClick={() => setSettings({ pet: { ...getSettings().pet, enabled: false } })}>{t("Hide pet")}</ContextMenuItem>
         <label className="flex flex-col gap-1.5 px-2 py-1.5 text-xs text-muted-foreground">
           <span className="flex justify-between">
-            Size <span>{pet.size}px</span>
+            {t("Size")} <span>{pet.size}px</span>
           </span>
           <input
             type="range"
@@ -169,7 +171,7 @@ export function Pet({ onSettings }: { onSettings: () => void }) {
           />
         </label>
         <ContextMenuSub>
-          <ContextMenuSubTrigger>Choose pet</ContextMenuSubTrigger>
+          <ContextMenuSubTrigger>{t("Choose pet")}</ContextMenuSubTrigger>
           <ContextMenuSubContent className="min-w-48">
             {pets.map((p) => (
               <ContextMenuItem key={p.id} onClick={() => choosePet(p.id)}>
@@ -178,12 +180,12 @@ export function Pet({ onSettings }: { onSettings: () => void }) {
               </ContextMenuItem>
             ))}
             <ContextMenuSeparator />
-            <ContextMenuItem onClick={() => addPet()}>Add pet from link…</ContextMenuItem>
+            <ContextMenuItem onClick={() => addPet()}>{t("Add pet from link…")}</ContextMenuItem>
             <ContextMenuItem onClick={() => browsePets()}>Browse codex-pets.net</ContextMenuItem>
           </ContextMenuSubContent>
         </ContextMenuSub>
         <ContextMenuSeparator />
-        <ContextMenuItem onClick={onSettings}>Pet settings…</ContextMenuItem>
+        <ContextMenuItem onClick={onSettings}>{t("Pet settings…")}</ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
   );

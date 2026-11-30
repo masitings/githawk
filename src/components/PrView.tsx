@@ -9,6 +9,7 @@ import { confirm } from "@/lib/prompt";
 import { useSettings } from "@/lib/settings";
 import { api, type LineComment, type Line, type MergeMethod, type Pr, type Review } from "@/lib/api";
 import { parseUnified, type PatchFile } from "@/lib/unified";
+import { useT } from "@/lib/i18n";
 
 type Props = { account: string; url: string; pr: Pr; onCheckout: () => void; onMerged: () => void; onClose: () => void };
 
@@ -16,9 +17,14 @@ const tone = { "+": "bg-[var(--diff-add)]", "-": "bg-[var(--diff-del)]", " ": ""
 const lineOf = (l: Line) => (l.origin === "-" ? l.old : l.new) ?? 0;
 const keyOf = (path: string, l: Line) => `${path}:${l.origin}:${lineOf(l)}`;
 
-const MERGE_LABEL: Record<MergeMethod, string> = { merge: "Create a merge commit", squash: "Squash and merge", rebase: "Rebase and merge" };
+const MERGE_KEYS: Record<MergeMethod, string> = {
+  merge: "Create a merge commit",
+  squash: "Squash and merge",
+  rebase: "Rebase and merge",
+};
 
 export function PrView({ account, url, pr, onCheckout, onMerged, onClose }: Props) {
+  const t = useT();
   const { prMerge } = useSettings();
   const [files, setFiles] = useState<PatchFile[] | null>(null);
   const [error, setError] = useState("");
@@ -39,11 +45,12 @@ export function PrView({ account, url, pr, onCheckout, onMerged, onClose }: Prop
   }, [account, url, pr.number]);
 
   async function merge(method: MergeMethod) {
-    if (!(await confirm(`${MERGE_LABEL[method]} #${pr.number}?`, `${pr.head} goes into ${pr.base} on the server.`, "Merge"))) return;
+    const label = t(MERGE_KEYS[method]);
+    if (!(await confirm(t("{method} #{number}?", { method: label, number: pr.number }), t("{head} goes into {base} on the server.", { head: pr.head, base: pr.base }), t("Merge")))) return;
     setBusy(true);
     try {
       await api.mergePr(account, url, pr.number, method);
-      toast.success(`Merged #${pr.number}`);
+      toast.success(t("Merged #{number}", { number: pr.number }));
       onMerged();
     } catch (e) {
       toast.error(String(e));
@@ -56,7 +63,7 @@ export function PrView({ account, url, pr, onCheckout, onMerged, onClose }: Prop
     setBusy(true);
     try {
       await api.review(account, url, pr.number, { event, body, comments: Object.values(comments) });
-      toast.success(event === "approve" ? "Approved" : event === "request-changes" ? "Requested changes" : "Review posted");
+      toast.success(event === "approve" ? t("Approved") : event === "request-changes" ? t("Requested changes") : t("Review posted"));
       setComments({});
       setBody("");
     } catch (e) {
@@ -77,35 +84,35 @@ export function PrView({ account, url, pr, onCheckout, onMerged, onClose }: Prop
           {pr.head} → {pr.base} · {pr.author}
         </span>
         <Button size="xs" variant="ghost" onClick={onCheckout}>
-          Checkout
+          {t("Checkout")}
         </Button>
         <Button size="xs" variant="ghost" onClick={() => openUrl(pr.url)}>
-          Open in browser
+          {t("Open in browser")}
         </Button>
         <span className="flex">
-          <Button size="xs" className="rounded-r-none" disabled={busy || pr.draft} title={pr.draft ? "Draft pull requests can't be merged" : undefined} onClick={() => merge(prMerge)}>
-            <GitMerge /> {MERGE_LABEL[prMerge]}
+          <Button size="xs" className="rounded-r-none" disabled={busy || pr.draft} title={pr.draft ? t("Draft pull requests can't be merged") : undefined} onClick={() => merge(prMerge)}>
+            <GitMerge /> {t(MERGE_KEYS[prMerge])}
           </Button>
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button size="icon-xs" className="rounded-l-none border-l border-primary-foreground/20" aria-label="Merge options" disabled={busy || pr.draft} />}>
+            <DropdownMenuTrigger render={<Button size="icon-xs" className="rounded-l-none border-l border-primary-foreground/20" aria-label={t("Merge options")} disabled={busy || pr.draft} />}>
               <ChevronDown />
             </DropdownMenuTrigger>
             <DropdownMenuContent>
-              {(Object.keys(MERGE_LABEL) as MergeMethod[]).map((m) => (
+              {(Object.keys(MERGE_KEYS) as MergeMethod[]).map((m) => (
                 <DropdownMenuItem key={m} onClick={() => merge(m)}>
-                  {MERGE_LABEL[m]}
+                  {t(MERGE_KEYS[m])}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
         </span>
-        <Button size="icon-xs" variant="ghost" aria-label="Close pull request" onClick={onClose}>
+        <Button size="icon-xs" variant="ghost" aria-label={t("Close pull request")} onClick={onClose}>
           <X />
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-auto font-mono text-xs">
         {error && <p className="p-3 font-sans text-sm text-destructive">{error}</p>}
-        {!files && !error && <p className="p-3 font-sans text-sm text-muted-foreground">Loading changes…</p>}
+        {!files && !error && <p className="p-3 font-sans text-sm text-muted-foreground">{t("Loading changes…")}</p>}
         {files?.map((f) => (
           <section key={f.path} className="border-b">
             <h3 className="sticky top-0 z-10 border-b bg-background px-3 py-1.5 font-sans text-sm font-medium">{f.path}</h3>
@@ -120,7 +127,7 @@ export function PrView({ account, url, pr, onCheckout, onMerged, onClose }: Prop
                       <div className={`group flex ${tone[l.origin]}`}>
                         <button
                           className="w-6 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                          aria-label={`Comment on line ${lineOf(l)} of ${f.path}`}
+                          aria-label={t("Comment on line {line} of {path}", { line: lineOf(l), path: f.path })}
                           onClick={() => {
                             setEditing(k);
                             setDraft(c?.body ?? "");
@@ -135,7 +142,7 @@ export function PrView({ account, url, pr, onCheckout, onMerged, onClose }: Prop
                       </div>
                       {editing === k ? (
                         <div className="grid gap-1 border-y bg-background p-2 font-sans">
-                          <Textarea autoFocus rows={3} aria-label="Line comment" value={draft} onChange={(e) => setDraft(e.currentTarget.value)} />
+                          <Textarea autoFocus rows={3} aria-label={t("Line comment")} value={draft} onChange={(e) => setDraft(e.currentTarget.value)} />
                           <div className="flex justify-end gap-1">
                             {c && (
                               <Button
@@ -147,11 +154,11 @@ export function PrView({ account, url, pr, onCheckout, onMerged, onClose }: Prop
                                   setEditing(null);
                                 }}
                               >
-                                Delete
+                                {t("Delete")}
                               </Button>
                             )}
                             <Button size="xs" variant="outline" onClick={() => setEditing(null)}>
-                              Cancel
+                              {t("Cancel")}
                             </Button>
                             <Button
                               size="xs"
@@ -161,7 +168,7 @@ export function PrView({ account, url, pr, onCheckout, onMerged, onClose }: Prop
                                 setEditing(null);
                               }}
                             >
-                              Add to review
+                              {t("Add to review")}
                             </Button>
                           </div>
                         </div>
@@ -187,20 +194,20 @@ export function PrView({ account, url, pr, onCheckout, onMerged, onClose }: Prop
         ))}
       </div>
       <footer className="grid gap-2 border-t p-3">
-        <Textarea rows={2} aria-label="Review summary" placeholder="Review summary (optional)" value={body} onChange={(e) => setBody(e.currentTarget.value)} />
+        <Textarea rows={2} aria-label={t("Review summary")} placeholder={t("Review summary (optional)")} value={body} onChange={(e) => setBody(e.currentTarget.value)} />
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground">
-            {pending} pending comment{pending === 1 ? "" : "s"}
+            {pending === 1 ? t("{count} pending comment", { count: pending }) : t("{count} pending comments", { count: pending })}
           </span>
           <span className="ml-auto flex gap-2">
             <Button size="sm" variant="outline" disabled={busy || (!pending && !body.trim())} onClick={() => submit("comment")}>
-              Comment
+              {t("Comment")}
             </Button>
             <Button size="sm" variant="outline" disabled={busy || (!pending && !body.trim())} onClick={() => submit("request-changes")}>
-              Request changes
+              {t("Request changes")}
             </Button>
             <Button size="sm" disabled={busy} onClick={() => submit("approve")}>
-              Approve
+              {t("Approve")}
             </Button>
           </span>
         </div>

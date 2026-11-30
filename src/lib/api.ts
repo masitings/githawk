@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "@/lib/i18n";
 
 export type Edge = { from: number; to: number; color: number };
 export type RefLabel = { name: string; kind: "local" | "remote" | "tag"; head: boolean };
@@ -210,29 +211,30 @@ export const api = {
   createPr: (account: string, url: string, pr: { title: string; body: string; head: string; base: string }) =>
     invoke<string>("hosting_create_pr", { account, url, pr }),
   ai: (root: string, config: AiConfig, task: AiTask) => invoke<string>("ai_run", { root, config, task }),
+  resolveLanguage: (prefs: { useSystem: boolean; selected: string }) => invoke<string>("resolve_language", { prefs }),
 };
 
 export const short = (id: string) => id.slice(0, 7);
 export const lane = (i: number) => `var(--lane-${i % 8})`;
-export const ago = (t: number) => {
-  const s = Math.max(0, Date.now() / 1000 - t);
-  if (s < 60) return "just now";
-  const n = (v: number, unit: string) => `${v} ${unit}${v === 1 ? "" : "s"} ago`;
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return n(Math.floor(s / 3600), "hour");
-  if (s < 86400 * 60) return n(Math.floor(s / 86400), "day");
-  if (s < 86400 * 730) return n(Math.floor(s / (86400 * 30)), "month");
-  return n(Math.floor(s / (86400 * 365)), "year");
+export const ago = (time: number) => {
+  const s = Math.max(0, Date.now() / 1000 - time);
+  if (s < 60) return t("just now");
+  if (s < 3600) return t("{count} min ago", { count: Math.floor(s / 60) });
+  const elapsed = (count: number, one: string, many: string) => t(count === 1 ? one : many, { count });
+  if (s < 86400) return elapsed(Math.floor(s / 3600), "{count} hour ago", "{count} hours ago");
+  if (s < 86400 * 60) return elapsed(Math.floor(s / 86400), "{count} day ago", "{count} days ago");
+  if (s < 86400 * 730) return elapsed(Math.floor(s / (86400 * 30)), "{count} month ago", "{count} months ago");
+  return elapsed(Math.floor(s / (86400 * 365)), "{count} year ago", "{count} years ago");
 };
 
 export type DateStyle = "relative" | "short" | "medium" | "long" | "iso";
 let dateStyle: DateStyle = "medium";
 export const setDateStyle = (s: DateStyle) => (dateStyle = s);
 
-/** `t` is Unix seconds; shown in the user's chosen style and local time zone. */
-export const date = (t: number, style = dateStyle) => {
-  const d = new Date(t * 1000);
-  if (style === "relative") return ago(t);
+/** `time` is Unix seconds; shown in the user's chosen style and local time zone. */
+export const date = (time: number, style = dateStyle) => {
+  const d = new Date(time * 1000);
+  if (style === "relative") return ago(time);
   if (style === "iso") {
     const p = (n: number) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;

@@ -5,12 +5,14 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { api, type HostRepo } from "@/lib/api";
 import { account, getSettings } from "@/lib/settings";
+import { useT } from "@/lib/i18n";
 
 const NAMES: Record<string, string> = { github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", azure: "Azure DevOps" };
 
 type Props = { open: boolean; onOpenChange: (o: boolean) => void; onClone: (url: string) => void };
 
 export function CloneDialog({ open, onOpenChange, onClone }: Props) {
+  const t = useT();
   const [url, setUrl] = useState("");
   const [connected, setConnected] = useState<string[]>([]);
   const [provider, setProvider] = useState("");
@@ -45,7 +47,7 @@ export function CloneDialog({ open, onOpenChange, onClone }: Props) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Clone repository</DialogTitle>
+          <DialogTitle>{t("Clone repository")}</DialogTitle>
         </DialogHeader>
         <form
           className="grid gap-3"
@@ -55,14 +57,14 @@ export function CloneDialog({ open, onOpenChange, onClone }: Props) {
           }}
         >
           <label className="grid gap-1.5 text-sm">
-            Repository URL
+            {t("Repository URL")}
             <Input autoFocus value={url} placeholder="https://github.com/owner/repo.git" onChange={(e) => setUrl(e.currentTarget.value)} />
           </label>
           {connected.length > 0 && (
             <div className="grid gap-2 rounded-md border p-2">
               <div className="flex items-center gap-2 text-sm">
                 <select
-                  aria-label="Provider"
+                  aria-label={t("Provider")}
                   className="h-7 rounded border bg-transparent px-1 text-xs"
                   value={provider}
                   onChange={(e) => setProvider(e.currentTarget.value)}
@@ -73,14 +75,14 @@ export function CloneDialog({ open, onOpenChange, onClone }: Props) {
                     </option>
                   ))}
                 </select>
-                <Input className="h-7" placeholder="Filter" aria-label="Filter repositories" value={filter} onChange={(e) => setFilter(e.currentTarget.value)} />
+                <Input className="h-7" placeholder={t("Filter")} aria-label={t("Filter repositories")} value={filter} onChange={(e) => setFilter(e.currentTarget.value)} />
                 <label className="flex shrink-0 items-center gap-1 text-xs">
                   <input type="checkbox" checked={ssh} onChange={(e) => setSsh(e.currentTarget.checked)} /> SSH
                 </label>
               </div>
               <ul className="max-h-60 overflow-auto">
                 {error && <li className="p-2 text-xs text-destructive">{error}</li>}
-                {repos === null && !error && <li className="p-2 text-xs text-muted-foreground">Loading…</li>}
+                {repos === null && !error && <li className="p-2 text-xs text-muted-foreground">{t("Loading…")}</li>}
                 {shown.map((r) => {
                   const u = ssh ? r.ssh : r.https;
                   return (
@@ -91,7 +93,7 @@ export function CloneDialog({ open, onOpenChange, onClone }: Props) {
                         onClick={() => setUrl(u)}
                       >
                         <span className="truncate">{r.name}</span>
-                        {r.private && <Lock className="size-3 shrink-0 text-muted-foreground" aria-label="private" />}
+                        {r.private && <Lock className="size-3 shrink-0 text-muted-foreground" aria-label={t("private")} />}
                       </button>
                     </li>
                   );
@@ -101,10 +103,10 @@ export function CloneDialog({ open, onOpenChange, onClone }: Props) {
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={!url.trim()}>
-              Choose folder…
+              {t("Choose folder…")}
             </Button>
           </DialogFooter>
         </form>

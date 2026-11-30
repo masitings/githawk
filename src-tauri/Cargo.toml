@@ -29,3 +29,4 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+sys-locale = "0.3.2"

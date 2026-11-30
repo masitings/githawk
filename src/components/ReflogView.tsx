@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api, date, short, type Logged, type ReflogEntry } from "@/lib/api";
 import { WithMenu, type MenuItem } from "@/components/Menu";
+import { t as translate, useT } from "@/lib/i18n";
 
 type Props = {
   root: string;
@@ -16,9 +17,10 @@ type Props = {
 const shellArg = (a: string) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`);
 export const commandLine = (e: Logged) => `git ${e.args.map(shellArg).join(" ")}`;
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString(undefined, { hour12: false });
-const seconds = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+const seconds = (ms: number) => (ms < 1000 ? translate("{count} ms", { count: ms }) : translate("{count} s", { count: (ms / 1000).toFixed(1) }));
 
 export function ReflogView({ root, version, menu, onSelectCommit, onClose }: Props) {
+  const t = useT();
   const [entries, setEntries] = useState<ReflogEntry[] | null>(null);
   const [log, setLog] = useState<Logged[]>([]);
   const [open, setOpen] = useState<number | null>(null);
@@ -30,18 +32,18 @@ export function ReflogView({ root, version, menu, onSelectCommit, onClose }: Pro
   useEffect(() => {
     const load = () => api.commandLog(root).then(setLog).catch(() => {});
     load();
-    const t = setInterval(load, 1500);
-    return () => clearInterval(t);
+    const timer = setInterval(load, 1500);
+    return () => clearInterval(timer);
   }, [root]);
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto bg-background p-4">
-      <section className="flex max-h-[55%] min-h-48 shrink-0 flex-col overflow-hidden rounded-[9px] border bg-panel" aria-label="Reflog">
+      <section className="flex max-h-[55%] min-h-48 shrink-0 flex-col overflow-hidden rounded-[9px] border bg-panel" aria-label={t("Reflog")}>
         <header className="flex shrink-0 items-center gap-2 border-b px-3.5 py-2.5 text-sm">
           <History className="size-4 text-muted-foreground" aria-hidden />
-          <b>Reflog</b>
-          <span className="flex-1 truncate text-xs text-dim">Every position HEAD has been at. Right-click to restore one.</span>
-          <Button variant="ghost" size="icon-sm" aria-label="Back to graph" onClick={onClose}>
+          <b>{t("Reflog")}</b>
+          <span className="flex-1 truncate text-xs text-dim">{t("Every position HEAD has been at. Right-click to restore one.")}</span>
+          <Button variant="ghost" size="icon-sm" aria-label={t("Back to graph")} onClick={onClose}>
             <X />
           </Button>
         </header>
@@ -66,22 +68,22 @@ export function ReflogView({ root, version, menu, onSelectCommit, onClose }: Pro
         </ol>
       </section>
 
-      <section className="flex min-h-48 flex-1 flex-col overflow-hidden rounded-[9px] border bg-panel" aria-label="Git command log">
+      <section className="flex min-h-48 flex-1 flex-col overflow-hidden rounded-[9px] border bg-panel" aria-label={t("Git command log")}>
         <header className="flex shrink-0 items-center gap-2 border-b px-3.5 py-2.5 text-sm">
           <SquareTerminal className="size-4 text-muted-foreground" aria-hidden />
-          <b>Git command log</b>
-          <span className="flex-1 truncate text-xs text-dim">The exact commands GitHawk ran for you in this session</span>
+          <b>{t("Git command log")}</b>
+          <span className="flex-1 truncate text-xs text-dim">{t("The exact commands GitHawk ran for you in this session")}</span>
           <Button
             variant="outline"
             size="sm"
             disabled={!log.length}
-            onClick={() => navigator.clipboard.writeText(log.map((e) => `$ ${commandLine(e)}`).join("\n")).then(() => toast.success("Copied"))}
+            onClick={() => navigator.clipboard.writeText(log.map((e) => `$ ${commandLine(e)}`).join("\n")).then(() => toast.success(t("Copied")))}
           >
-            <Copy /> Copy
+            <Copy /> {t("Copy")}
           </Button>
         </header>
         <ol className="min-h-0 flex-1 overflow-auto px-2 py-1.5 font-mono text-xs">
-          {!log.length && <li className="px-1.5 py-2 font-sans text-sm text-dim">No git commands yet. Pull, commit or stage something and it shows up here.</li>}
+          {!log.length && <li className="px-1.5 py-2 font-sans text-sm text-dim">{t("No git commands yet. Pull, commit or stage something and it shows up here.")}</li>}
           {log.map((e, i) => (
             <li key={`${e.time}-${i}`}>
               <button
@@ -92,7 +94,7 @@ export function ReflogView({ root, version, menu, onSelectCommit, onClose }: Pro
                 <span className="text-dim">{clock(e.time)}</span>
                 <span className={open === i ? "break-all whitespace-pre-wrap" : "truncate"}>$ {commandLine(e)}</span>
                 <span className={`text-right ${e.code === 0 ? "text-dim" : "text-del"}`}>
-                  {e.code === null ? "killed" : `exit ${e.code}`} · {seconds(e.ms)}
+                  {e.code === null ? t("killed") : t("exit {code}", { code: e.code })} · {seconds(e.ms)}
                 </span>
               </button>
               {open === i && e.stderr && <pre className="mx-1.5 mb-1.5 max-h-40 overflow-auto rounded border bg-panel-2 p-2 whitespace-pre-wrap text-muted-foreground">{e.stderr}</pre>}

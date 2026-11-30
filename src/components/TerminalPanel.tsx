@@ -5,6 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api } from "@/lib/api";
 import { useSettings, type TerminalPrefs } from "@/lib/settings";
+import { useT } from "@/lib/i18n";
 
 const THEMES = {
   dark: { background: "#0F1113", foreground: "#E8EBEF", cursor: "#F4A62A", selectionBackground: "#2B313A" },
@@ -28,6 +29,7 @@ type Props = {
 };
 
 export function TerminalPanel({ root, command, onOutput, onExit }: Props) {
+  const t = useT();
   const host = useRef<HTMLDivElement>(null);
   const cb = useRef({ onOutput, onExit });
   cb.current = { onOutput, onExit };
@@ -58,7 +60,7 @@ export function TerminalPanel({ root, command, onOutput, onExit }: Props) {
       }),
       listen<number>("term-exit", (e) => {
         if (e.payload !== id) return;
-        term.write("\r\n[process exited]\r\n");
+        term.write(`\r\n${t("[process exited]")}\r\n`);
         cb.current.onExit?.();
       }),
     ];
@@ -93,7 +95,7 @@ export function TerminalPanel({ root, command, onOutput, onExit }: Props) {
     <div
       ref={host}
       className={`h-full w-full overflow-hidden px-2 py-1 transition-opacity ${prefs.dimUnfocused ? "opacity-60 focus-within:opacity-100" : ""}`}
-      aria-label="Terminal"
+      aria-label={t("Terminal")}
     />
   );
 }
