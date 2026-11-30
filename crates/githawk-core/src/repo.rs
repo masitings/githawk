@@ -21,6 +21,57 @@ pub struct Status {
     /// "clean", "merge", "rebase", "cherry-pick", "revert", ...
     pub state: &'static str,
     pub branch: Option<String>,
+    pub bisect: Option<Bisect>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Bisect {
+    pub bad: Option<String>,
+    pub good: Vec<String>,
+    pub skip: Vec<String>,
+    /// Commits that could still be the first bad one, `bad` included.
+    pub remaining: usize,
+    pub found: Option<String>,
+}
+
+fn bisect(repo: &Repository) -> Result<Bisect, Error> {
+    let (mut bad, mut good, mut skip) = (None, Vec::new(), Vec::new());
+    for r in repo.references_glob("refs/bisect/*")? {
+        let r = r?;
+        let (Some(name), Some(id)) = (r.name(), r.target()) else {
+            continue;
+        };
+        match name.trim_start_matches("refs/bisect/") {
+            "bad" => bad = Some(id),
+            n if n.starts_with("good-") => good.push(id),
+            n if n.starts_with("skip-") => skip.push(id),
+            _ => {}
+        }
+    }
+    let mut remaining = 0;
+    let mut only = None;
+    if let (Some(b), false) = (bad, good.is_empty()) {
+        let mut walk = repo.revwalk()?;
+        walk.push(b)?;
+        for g in &good {
+            walk.hide(*g)?;
+        }
+        for id in walk {
+            let id = id?;
+            if !skip.contains(&id) {
+                remaining += 1;
+                only = Some(id);
+            }
+        }
+    }
+    let ids = |v: Vec<Oid>| v.iter().map(Oid::to_string).collect();
+    Ok(Bisect {
+        bad: bad.map(|b| b.to_string()),
+        found: (remaining == 1).then(|| only.unwrap().to_string()),
+        good: ids(good),
+        skip: ids(skip),
+        remaining,
+    })
 }
 
 pub fn status(path: &str) -> Result<Status, Error> {
@@ -86,10 +137,16 @@ pub fn status(path: &str) -> Result<Status, Error> {
                     .map(|t| t.trim_start_matches("refs/heads/").to_owned())
             })
         });
+    let bisect = if state == "bisect" {
+        Some(bisect(&repo)?)
+    } else {
+        None
+    };
     Ok(Status {
         files,
         state,
         branch,
+        bisect,
     })
 }
 

@@ -23,7 +23,9 @@ export type FileStatus = {
   unstaged: string | null;
   conflicted: boolean;
 };
-export type Status = { files: FileStatus[]; state: string; branch: string | null };
+export type BisectTerm = "good" | "bad" | "skip";
+export type Bisect = { bad: string | null; good: string[]; skip: string[]; remaining: number; found: string | null };
+export type Status = { files: FileStatus[]; state: string; branch: string | null; bisect: Bisect | null };
 export type Line = { origin: " " | "+" | "-"; old: number | null; new: number | null; text: string };
 export type Hunk = { header: string; lines: Line[] };
 export type FileDiff = {
@@ -100,6 +102,7 @@ export type Op =
   | { op: "commit"; summary: string; description: string; amend: boolean; sign: boolean }
   | { op: "cherry-pick"; ids: string[] }
   | { op: "revert"; ids: string[] }
+  | { op: "bisect"; term: BisectTerm; id: string; start?: boolean }
   | { op: "lfs-pull" }
   | { op: "submodule-add"; url: string; path: string }
   | { op: "submodule-update"; path?: string; remote?: boolean }

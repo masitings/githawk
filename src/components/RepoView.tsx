@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
@@ -42,6 +42,7 @@ import {
   type Row,
   type Stash,
   type Status,
+  type BisectTerm,
   type Submodule,
   type Target,
   type Worktree,
@@ -604,6 +605,17 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
     }
   }
 
+  const bisecting = status?.state === "bisect";
+  const bisectMarks = useMemo(() => {
+    const m: Record<string, BisectTerm> = {};
+    const b = status?.bisect;
+    for (const id of b?.good ?? []) m[id] = "good";
+    for (const id of b?.skip ?? []) m[id] = "skip";
+    if (b?.bad) m[b.bad] = "bad";
+    return m;
+  }, [status?.bisect]);
+  const bisect = (term: BisectTerm, id: string) => run({ op: "bisect", term, id, start: !bisecting });
+
   const multi = (row: Row) => marked.size > 1 && marked.has(row.id);
   // Graph index grows with age, so a higher index is an older commit.
   const byIndex = (newestFirst: boolean) => [...marked].sort((a, b) => (newestFirst ? a[1] - b[1] : b[1] - a[1])).map(([id]) => id);
@@ -613,11 +625,29 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
       ? [
           { label: t("Cherry-pick {count} commits", { count: marked.size }), onSelect: () => run({ op: "cherry-pick", ids: byIndex(false) }, t("Cherry-picked")) },
           { label: t("Revert {count} commits", { count: marked.size }), onSelect: () => run({ op: "revert", ids: byIndex(true) }, t("Reverted")) },
-          ...(marked.size === 2 ? [{ label: t("Compare these commits"), onSelect: () => compareWith(byIndex(false)[0], byIndex(false)[1]) }] : []),
+          ...(marked.size === 2
+            ? [
+                { label: t("Compare these commits"), onSelect: () => compareWith(byIndex(false)[0], byIndex(false)[1]) },
+                ...(bisecting
+                  ? []
+                  : [
+                      {
+                        label: t("Bisect between these commits"),
+                        onSelect: async () => {
+                          const [bad, good] = byIndex(true);
+                          if (await run({ op: "bisect", term: "bad", id: bad, start: true })) run({ op: "bisect", term: "good", id: good });
+                        },
+                      },
+                    ]),
+              ]
+            : []),
           "-",
           { label: t("Copy commit SHAs"), onSelect: () => navigator.clipboard.writeText(byIndex(false).join("\n")) },
         ]
       : [
+          ...(row.head && flowKind
+            ? [{ label: t("Finish {kind} {name}…", { kind: flowKind, name: current?.slice(flow![flowKind].length) ?? "" }), onSelect: flowFinish }, "-" as const]
+            : []),
           { label: t("Checkout this commit"), onSelect: () => run({ op: "checkout-detached", id: row.id }) },
           { label: t("Create branch here…"), onSelect: () => createBranch(row.id) },
           {
@@ -641,6 +671,10 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
           { label: t("Cherry-pick commit"), onSelect: () => run({ op: "cherry-pick", ids: [row.id] }, t("Cherry-picked")) },
           { label: t("Revert commit"), onSelect: () => run({ op: "revert", ids: [row.id] }, t("Reverted")) },
           { label: t("Interactive rebase from here…"), onSelect: () => setRebaseBase({ base: row.parents[0] ?? null }) },
+          "-",
+          { label: bisecting ? t("Bisect: mark as bad") : t("Start bisect: mark as bad"), onSelect: () => bisect("bad", row.id) },
+          { label: bisecting ? t("Bisect: mark as good") : t("Start bisect: mark as good"), onSelect: () => bisect("good", row.id) },
+          ...(bisecting ? [{ label: t("Bisect: skip"), onSelect: () => bisect("skip", row.id) }] : []),
           { label: t("AI changelog from here to {ref}…", { ref: current ?? "HEAD" }), onSelect: () => changelog(row.id) },
           "-",
           { label: t("Reset {ref} here: soft", { ref: current ?? "HEAD" }), onSelect: () => reset(row.id, "soft") },
@@ -711,6 +745,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
     }
     return [
       ...(ref.head ? [] : [{ label: t("Checkout {ref}", { ref: ref.name }), onSelect: () => run({ op: "checkout", name: ref.name }) }]),
+      ...(ref.head && flowKind ? [{ label: t("Finish {kind} {name}…", { kind: flowKind, name: ref.name.slice(flow![flowKind].length) }), onSelect: flowFinish }] : []),
       ...mergeRebase(ref.name),
       { label: t("Push {ref}", { ref: ref.name }), onSelect: () => push(ref.name) },
       ...(ref.head ? [] : [{ label: t("Check out {ref} in a new worktree…", { ref: ref.name }), onSelect: () => addWorktree(ref.name) }]),
@@ -1090,6 +1125,13 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
         { id: "a:submodule-update", label: t("Update all submodules"), group: t("Action"), run: () => run({ op: "submodule-update" }, t("Submodules updated")) },
         { id: "a:submodule-sync", label: t("Sync submodule URLs"), group: t("Action"), run: () => run({ op: "submodule-sync" }, t("Submodule URLs synced")) },
       );
+    if (bisecting)
+      items.push(
+        { id: "a:bisect-good", label: t("Bisect: mark current commit good"), group: t("Action"), run: () => bisect("good", "HEAD") },
+        { id: "a:bisect-bad", label: t("Bisect: mark current commit bad"), group: t("Action"), run: () => bisect("bad", "HEAD") },
+        { id: "a:bisect-skip", label: t("Bisect: skip current commit"), group: t("Action"), run: () => bisect("skip", "HEAD") },
+        { id: "a:bisect-stop", label: t("Stop bisect"), group: t("Action"), run: () => run({ op: "abort", state: "bisect" }) },
+      );
     if (extras?.lfs) items.push({ id: "a:lfs", label: t("Git LFS pull"), group: t("Action"), run: () => run({ op: "lfs-pull" }, t("LFS files pulled")) });
     for (const b of refs?.local ?? []) items.push({ id: `b:${b.name}`, label: b.name, group: t("Branch"), hint: b.head ? t("current") : t("checkout"), run: () => (b.head ? select(b.tip) : run({ op: "checkout", name: b.name })) });
     for (const b of refs?.remote ?? []) items.push({ id: `r:${b.name}`, label: b.name, group: t("Remote"), hint: t("checkout"), run: () => run({ op: "checkout", name: b.name.slice(remoteOf(b.name).length + 1) }) });
@@ -1250,6 +1292,52 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
         </div>
       )}
 
+      {bisecting && (
+        <div role="status" className="flex items-center gap-3 border-b bg-[var(--diff-add)] px-3 py-1.5 text-sm">
+          {status!.bisect?.found ? (
+            <>
+              <span className="font-medium">{t("First bad commit found: {ref}", { ref: short(status!.bisect.found) })}</span>
+              <span className="ml-auto flex gap-1">
+                <Button size="xs" variant="outline" onClick={() => select(status!.bisect!.found!)}>
+                  {t("Show commit")}
+                </Button>
+                <Button size="xs" onClick={() => run({ op: "abort", state: "bisect" }, t("Bisect finished"))}>
+                  {t("Finish")}
+                </Button>
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="font-medium">{t("Bisecting")}</span>
+              <span className="text-muted-foreground">
+                {status!.bisect?.bad && status!.bisect.good.length
+                  ? t("{count} commits left, about {steps} more steps. Test the checked-out commit, then mark it.", {
+                      count: status!.bisect.remaining,
+                      steps: Math.ceil(Math.log2(status!.bisect.remaining)),
+                    })
+                  : status!.bisect?.bad
+                    ? t("Mark a good commit from its menu to begin.")
+                    : t("Mark a bad commit from its menu to begin.")}
+              </span>
+              <span className="ml-auto flex gap-1">
+                <Button size="xs" variant="outline" onClick={() => run({ op: "abort", state: "bisect" })}>
+                  {t("Stop")}
+                </Button>
+                <Button size="xs" variant="outline" onClick={() => bisect("skip", "HEAD")}>
+                  {t("Skip")}
+                </Button>
+                <Button size="xs" variant="outline" onClick={() => bisect("good", "HEAD")}>
+                  {t("Good")}
+                </Button>
+                <Button size="xs" variant="destructive" onClick={() => bisect("bad", "HEAD")}>
+                  {t("Bad")}
+                </Button>
+              </span>
+            </>
+          )}
+        </div>
+      )}
+
       <div className="flex min-h-0 flex-1">
         <Sidebar
           collapsed={!sidebar}
@@ -1347,6 +1435,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
                     onDropRef={onDropRef}
                     onOpenRef={onOpenRef}
                     checks={checks}
+                    bisect={bisectMarks}
                     avatars={settings.ui.avatars ? avatars : null}
                   />
                 )

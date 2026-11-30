@@ -52,11 +52,19 @@ mod tests {
 
     #[test]
     fn respects_the_system_language_setting() {
-        let manual = LanguagePrefs { use_system: false, selected: "es-ES".into() };
+        let manual = LanguagePrefs {
+            use_system: false,
+            selected: "es-ES".into(),
+        };
         assert_eq!(resolve_language(manual), "es-ES");
 
-        let system = LanguagePrefs { use_system: true, selected: "es-ES".into() };
-        let expected = sys_locale::get_locale().map(|l| dictionary(&l).to_owned()).unwrap_or_else(|| "en-US".to_owned());
+        let system = LanguagePrefs {
+            use_system: true,
+            selected: "es-ES".into(),
+        };
+        let expected = sys_locale::get_locale()
+            .map(|l| dictionary(&l).to_owned())
+            .unwrap_or_else(|| "en-US".to_owned());
         assert_eq!(resolve_language(system), expected);
     }
 }
