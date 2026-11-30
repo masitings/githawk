@@ -190,16 +190,17 @@ export function Graph(p: Props) {
     for (let i = Math.max(start, off); i <= end; i++) {
       const r = row(i - off);
       if (!r) continue;
-      const next = row(i - off + 1);
       for (const e of r.edges) {
         const [x1, y1, x2, y2] = [x(e.from), y(i), x(e.to), y(i + 1)];
         const s = Math.sign(x2 - x1);
         ctx.strokeStyle = color(e.color);
         ctx.beginPath();
         ctx.moveTo(x1, y1);
+        // Bend at the upper row, except into a lane that already runs straight down here, which the line would cover.
+        const busy = r.edges.some((o) => o !== e && o.from === e.to && o.to === e.to);
         if (s === 0) {
           ctx.lineTo(x2, y2);
-        } else if (next?.col === e.to) {
+        } else if (busy) {
           ctx.lineTo(x1, y2 - R);
           ctx.quadraticCurveTo(x1, y2, x1 + s * R, y2);
           ctx.lineTo(x2, y2);

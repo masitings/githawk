@@ -643,6 +643,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
           { label: "Copy commit SHAs", onSelect: () => navigator.clipboard.writeText(byIndex(false).join("\n")) },
         ]
       : [
+          ...(row.head && flowKind ? [{ label: `Finish ${flowKind} ${current?.slice(flow![flowKind].length)}…`, onSelect: flowFinish }, "-" as const] : []),
           { label: "Checkout this commit", onSelect: () => run({ op: "checkout-detached", id: row.id }) },
           { label: "Create branch here…", onSelect: () => createBranch(row.id) },
           {
@@ -740,6 +741,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
     }
     return [
       ...(ref.head ? [] : [{ label: `Checkout ${ref.name}`, onSelect: () => run({ op: "checkout", name: ref.name }) }]),
+      ...(ref.head && flowKind ? [{ label: `Finish ${flowKind} ${ref.name.slice(flow![flowKind].length)}…`, onSelect: flowFinish }] : []),
       ...mergeRebase(ref.name),
       { label: `Push ${ref.name}`, onSelect: () => push(ref.name) },
       ...(ref.head ? [] : [{ label: `Check out ${ref.name} in a new worktree…`, onSelect: () => addWorktree(ref.name) }]),
