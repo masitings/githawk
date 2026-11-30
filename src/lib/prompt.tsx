@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { t, useT } from "@/lib/i18n";
 
 type Field = { name: string; label: string; value?: string; placeholder?: string; optional?: boolean; suggestions?: string[]; multiline?: boolean };
 type Check = { name: string; label: string; value?: boolean };
@@ -34,10 +35,11 @@ export function ask(a: Ask): Promise<Result | null> {
   return new Promise((resolve) => (show ? show(a, resolve) : resolve(null)));
 }
 
-export const confirm = async (title: string, description?: string, confirm = "Continue") =>
+export const confirm = async (title: string, description?: string, confirm = t("Continue")) =>
   (await ask({ title, description, confirm, destructive: true })) !== null;
 
 export function PromptHost() {
+  const t = useT();
   const [state, setState] = useState<{ a: Ask; done: (r: Result | null) => void } | null>(null);
   const [text, setText] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<Record<string, boolean>>({});
@@ -115,7 +117,7 @@ export function PromptHost() {
           ))}
           <DialogFooter className="flex-wrap">
             <Button type="button" variant="outline" onClick={() => close(null)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             {a?.choices ? (
               a.choices.map((c, i) => (
@@ -125,7 +127,7 @@ export function PromptHost() {
               ))
             ) : (
               <Button type="submit" variant={a?.destructive ? "destructive" : "default"} autoFocus={!a?.fields?.length}>
-                {a?.confirm ?? "OK"}
+                {a?.confirm ?? t("OK")}
               </Button>
             )}
           </DialogFooter>

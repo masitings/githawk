@@ -1,6 +1,7 @@
 mod ai;
 mod hosting;
 mod keys;
+mod language;
 mod pets;
 mod term;
 
@@ -637,6 +638,7 @@ pub fn run() {
             keys::gpg_keys,
             keys::git_config_get,
             keys::git_config_set,
+            language::resolve_language,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

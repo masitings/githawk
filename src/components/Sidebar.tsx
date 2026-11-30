@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { CheckState, Extras, Pr, RefLabel, Refs, Stash, Submodule, Worktree } from "@/lib/api";
 import { CheckBadge } from "@/components/Graph";
 import { WithMenu, type MenuItem } from "@/components/Menu";
+import { useT } from "@/lib/i18n";
 
 type Props = {
   refs: Refs | null;
@@ -30,26 +31,27 @@ type Props = {
 };
 
 export function Sidebar(p: Props) {
+  const t = useT();
   const [filter, setFilter] = useState("");
   const q = filter.toLowerCase();
   const match = (name: string) => name.toLowerCase().includes(q);
   const { refs } = p;
   if (p.collapsed) {
     const rail: [LucideIcon, string, number | undefined][] = [
-      [Laptop, "Local branches", refs?.local.length],
-      [Cloud, "Remotes", refs?.remotes.length],
-      [GitPullRequest, "Pull requests", p.prs?.list?.length],
-      [Tag, "Tags", refs?.tags.length],
-      [Archive, "Stashes", refs?.stashes.length],
-      [FolderTree, "Worktrees", p.extras?.worktrees.length],
-      [Package, "Submodules", p.extras?.submodules.length],
+      [Laptop, t("Local branches"), refs?.local.length],
+      [Cloud, t("Remotes"), refs?.remotes.length],
+      [GitPullRequest, t("Pull requests"), p.prs?.list?.length],
+      [Tag, t("Tags"), refs?.tags.length],
+      [Archive, t("Stashes"), refs?.stashes.length],
+      [FolderTree, t("Worktrees"), p.extras?.worktrees.length],
+      [Package, t("Submodules"), p.extras?.submodules.length],
     ];
     return (
-      <aside className="flex w-11 shrink-0 flex-col items-center gap-1 border-r py-2" aria-label="References (collapsed)">
+      <aside className="flex w-11 shrink-0 flex-col items-center gap-1 border-r py-2" aria-label={t("References (collapsed)")}>
         <button
           className="mb-1 flex size-[30px] items-center justify-center rounded-lg text-muted-foreground hover:bg-panel-2 hover:text-foreground"
-          aria-label="Expand sidebar"
-          title="Expand sidebar"
+          aria-label={t("Expand sidebar")}
+          title={t("Expand sidebar")}
           onClick={() => p.onCollapse(false)}
         >
           <PanelLeftOpen className="size-4" />
@@ -82,7 +84,7 @@ export function Sidebar(p: Props) {
     return (
       <button
         className={`shrink-0 rounded p-0.5 hover:bg-panel-2 ${off ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
-        aria-label={off ? `Show ${name} in graph` : `Hide ${name} in graph`}
+        aria-label={off ? t("Show {name} in graph", { name }) : t("Hide {name} in graph", { name })}
         aria-pressed={off}
         onClick={(e) => {
           e.stopPropagation();
@@ -164,13 +166,13 @@ export function Sidebar(p: Props) {
   const icon = (I: typeof Laptop, label?: string) => <I className="size-3.5 shrink-0 text-muted-foreground" aria-label={label} />;
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r" aria-label="References">
+    <aside className="flex w-60 shrink-0 flex-col border-r" aria-label={t("References")}>
       <div className="grid gap-2 overflow-hidden px-2 pt-2.5 pb-2 [scrollbar-gutter:stable]">
         <div className="flex min-w-0 items-center gap-1.5">
           <button
             className="flex size-[30px] shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-panel-2 hover:text-foreground"
-            aria-label="Collapse sidebar"
-            title="Collapse sidebar"
+            aria-label={t("Collapse sidebar")}
+            title={t("Collapse sidebar")}
             onClick={() => p.onCollapse(true)}
           >
             <PanelLeftClose className="size-4" />
@@ -178,8 +180,8 @@ export function Sidebar(p: Props) {
           <label className="flex h-[30px] min-w-0 flex-1 items-center gap-2 rounded-lg border bg-panel px-2.5 text-dim focus-within:ring-2 focus-within:ring-ring/50">
             <Search className="size-3.5 shrink-0" aria-hidden />
             <input
-              placeholder="Filter branches, tags…"
-              aria-label="Filter references"
+              placeholder={t("Filter branches, tags…")}
+              aria-label={t("Filter references")}
               value={filter}
               onChange={(e) => setFilter(e.currentTarget.value)}
               className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-dim"
@@ -188,8 +190,8 @@ export function Sidebar(p: Props) {
         </div>
         {p.solo && (
           <div className="flex items-center gap-1 rounded-md bg-raised px-2 py-1 text-xs">
-            <span className="flex-1 truncate">Solo: {p.solo}</span>
-            <button aria-label="Show all branches" onClick={p.onClearSolo} className="rounded p-0.5 hover:bg-panel-2">
+            <span className="flex-1 truncate">{t("Solo: {name}", { name: p.solo })}</span>
+            <button aria-label={t("Show all branches")} onClick={p.onClearSolo} className="rounded p-0.5 hover:bg-panel-2">
               <X className="size-3" />
             </button>
           </div>
@@ -197,7 +199,7 @@ export function Sidebar(p: Props) {
         {p.extras?.lfs && <span className="w-fit rounded border px-1.5 text-xs text-muted-foreground">Git LFS</span>}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto px-2 pb-3 [scrollbar-gutter:stable]">
-        <Section title="Local" icon={Laptop} count={refs.local.length} empty="No local branches">
+        <Section title={t("Local")} icon={Laptop} count={refs.local.length} empty={t("No local branches")}>
           {folders(
             refs.local.filter((b) => match(b.name)),
             (b) => b.name,
@@ -205,7 +207,7 @@ export function Sidebar(p: Props) {
               item({
                 key: b.name,
                 label,
-                icon: b.head ? <Check className="size-3.5 shrink-0 text-primary" aria-label="current" /> : icon(Laptop),
+                icon: b.head ? <Check className="size-3.5 shrink-0 text-primary" aria-label={t("current")} /> : icon(Laptop),
                 active: b.head,
                 menu: () => p.refMenu({ name: b.name, kind: "local", head: b.head }),
                 onClick: () => p.onJump(b.tip),
@@ -214,7 +216,7 @@ export function Sidebar(p: Props) {
                 extra: (
                   <>
                     {(b.ahead > 0 || b.behind > 0) && (
-                      <span className="flex shrink-0 gap-0.5 font-mono text-[10.5px] text-muted-foreground" title={`${b.ahead} ahead, ${b.behind} behind ${b.upstream}`}>
+                      <span className="flex shrink-0 gap-0.5 font-mono text-[10.5px] text-muted-foreground" title={t("{ahead} ahead, {behind} behind {upstream}", { ahead: b.ahead, behind: b.behind, upstream: String(b.upstream) })}>
                         {b.ahead > 0 && <span className="rounded bg-raised px-1">↑{b.ahead}</span>}
                         {b.behind > 0 && <span className="rounded bg-raised px-1">↓{b.behind}</span>}
                       </span>
@@ -228,12 +230,12 @@ export function Sidebar(p: Props) {
           )}
         </Section>
         <Section
-          title="Remote"
+          title={t("Remote")}
           icon={Cloud}
           count={refs.remotes.length}
-          empty="No remotes. Add one to push and pull."
+          empty={t("No remotes. Add one to push and pull.")}
           action={
-            <Button size="icon-xs" variant="ghost" aria-label="Add remote" onClick={p.onAddRemote}>
+            <Button size="icon-xs" variant="ghost" aria-label={t("Add remote")} onClick={p.onAddRemote}>
               <Plus />
             </Button>
           }
@@ -277,12 +279,12 @@ export function Sidebar(p: Props) {
         </Section>
         {p.prs && (
           <Section
-            title="Pull requests"
+            title={t("Pull requests")}
             icon={GitPullRequest}
             count={p.prs.list?.length ?? 0}
-            empty={p.prs.error ? undefined : "No open pull requests"}
+            empty={p.prs.error ? undefined : t("No open pull requests")}
             action={
-              <Button size="icon-xs" variant="ghost" aria-label="Create pull request" onClick={p.onCreatePr}>
+              <Button size="icon-xs" variant="ghost" aria-label={t("Create pull request")} onClick={p.onCreatePr}>
                 <Plus />
               </Button>
             }
@@ -293,8 +295,8 @@ export function Sidebar(p: Props) {
                 key: `pr${pr.number}`,
                 label: <span title={pr.title}>{pr.title}</span>,
                 sub: (
-                  <span title={`${pr.head} → ${pr.base} by ${pr.author}`}>
-                    #{pr.number} · {pr.author} · {pr.head} → {pr.base}
+                  <span title={t("{head} → {base} by {author}", { head: pr.head, base: pr.base, author: pr.author })}>
+                    {t("#{number} · {author} · {head} → {base}", { number: pr.number, author: pr.author, head: pr.head, base: pr.base })}
                   </span>
                 ),
                 icon: icon(GitPullRequest),
@@ -306,7 +308,7 @@ export function Sidebar(p: Props) {
             )}
           </Section>
         )}
-        <Section title="Tags" icon={Tag} count={refs.tags.length} empty="No tags yet">
+        <Section title={t("Tags")} icon={Tag} count={refs.tags.length} empty={t("No tags yet")}>
           {refs.tags
             .filter((t) => match(t.name))
             .map((t) =>
@@ -319,7 +321,7 @@ export function Sidebar(p: Props) {
               }),
             )}
         </Section>
-        <Section title="Stashes" icon={Archive} count={refs.stashes.length} empty="No stashes. Stash changes to set them aside.">
+        <Section title={t("Stashes")} icon={Archive} count={refs.stashes.length} empty={t("No stashes. Stash changes to set them aside.")}>
           {refs.stashes
             .filter((s) => match(s.message))
             .map((s) =>
@@ -327,27 +329,27 @@ export function Sidebar(p: Props) {
             )}
         </Section>
         {p.extras && p.extras.worktrees.length > 1 && (
-          <Section title="Worktrees" icon={FolderTree} count={p.extras.worktrees.length}>
+          <Section title={t("Worktrees")} icon={FolderTree} count={p.extras.worktrees.length}>
             {p.extras.worktrees.map((w) =>
               item({
                 key: w.path,
-                label: <span title={w.path}>{w.branch ?? `detached ${w.head.slice(0, 7)}`}</span>,
+                label: <span title={w.path}>{w.branch ?? t("detached {sha}", { sha: w.head.slice(0, 7) })}</span>,
                 icon: icon(FolderTree),
                 menu: () => p.worktreeMenu(w),
                 onClick: () => p.worktreeMenu(w).find((m) => m !== "-")?.onSelect(),
-                extra: w.main ? <span className="text-xs text-muted-foreground">main</span> : undefined,
+                extra: w.main ? <span className="text-xs text-muted-foreground">{t("main")}</span> : undefined,
               }),
             )}
           </Section>
         )}
         {p.extras && (
           <Section
-            title="Submodules"
+            title={t("Submodules")}
             icon={Package}
             count={p.extras.submodules.length}
-            empty="No submodules"
+            empty={t("No submodules")}
             action={
-              <Button size="icon-xs" variant="ghost" aria-label="Add submodule" onClick={p.onAddSubmodule}>
+              <Button size="icon-xs" variant="ghost" aria-label={t("Add submodule")} onClick={p.onAddSubmodule}>
                 <Plus />
               </Button>
             }
@@ -361,9 +363,9 @@ export function Sidebar(p: Props) {
                 onClick: () => p.submoduleMenu(s).find((m) => m !== "-")?.onSelect(),
                 extra:
                   !s.actual ? (
-                    <span className="text-xs text-muted-foreground">not initialised</span>
+                    <span className="text-xs text-muted-foreground">{t("not initialised")}</span>
                   ) : s.actual !== s.expected ? (
-                    <span className="text-xs text-[var(--lane-4)]">modified</span>
+                    <span className="text-xs text-[var(--lane-4)]">{t("modified")}</span>
                   ) : undefined,
               }),
             )}

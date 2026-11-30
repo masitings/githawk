@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { avatarImage, avatarUrl } from "@/lib/avatars";
 import { useSettings } from "@/lib/settings";
+import { useT } from "@/lib/i18n";
 
 const ROW = 34;
 const LANE = 22;
@@ -54,22 +55,24 @@ type Props = {
 
 const BISECT_STYLE = { bad: "bg-[var(--diff-del-strong)] text-del", good: "bg-[var(--diff-add-strong)] text-add", skip: "bg-raised text-muted-foreground" };
 const CHECK_ICON = { success: CircleCheck, failure: CircleX, pending: CircleDot };
-const CHECK_TEXT = { success: "Checks passed", failure: "Checks failed", pending: "Checks running" };
 export function CheckBadge({ state }: { state: CheckState | undefined }) {
+  const t = useT();
   if (!state) return null;
   const I = CHECK_ICON[state];
+  const text = state === "success" ? t("Checks passed") : state === "failure" ? t("Checks failed") : t("Checks running");
   return (
     <I
       role="img"
-      aria-label={CHECK_TEXT[state]}
+      aria-label={text}
       className={`size-3.5 shrink-0 ${state === "success" ? "text-[var(--lane-3)]" : state === "failure" ? "text-del" : "text-[var(--lane-0)]"}`}
     >
-      <title>{CHECK_TEXT[state]}</title>
+      <title>{text}</title>
     </I>
   );
 }
 
 export function Graph(p: Props) {
+  const t = useT();
   const pages = useRef(new Map<number, Row[] | null>());
   const [lanes, setLanes] = useState(1);
   const [more] = useState(() => MenuPrimitive.createHandle<RefLabel[]>());
@@ -303,12 +306,12 @@ export function Graph(p: Props) {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <MoreRefs handle={more} refMenu={p.refMenu} />
       <div aria-hidden className="flex h-7 shrink-0 items-center overflow-hidden border-b bg-panel text-[11px] font-semibold tracking-[0.6px] whitespace-nowrap text-dim uppercase">
-        <span className="shrink-0 truncate pl-3" style={{ width: refsW }}>{ui.graphRefs && "Branch / tag"}</span>
-        <span className="shrink-0" style={{ width: graphW }}>Graph</span>
-        <span className="min-w-40 flex-1 truncate pr-3">Commit message</span>
+        <span className="shrink-0 truncate pl-3" style={{ width: refsW }}>{ui.graphRefs && t("Branch / tag")}</span>
+        <span className="shrink-0" style={{ width: graphW }}>{t("Graph")}</span>
+        <span className="min-w-40 flex-1 truncate pr-3">{t("Commit message")}</span>
         {ui.graphSha && <span className="w-18 min-w-0 truncate pr-2">SHA</span>}
-        {ui.graphAuthor && <span className="w-30 min-w-0 truncate pr-2">Author</span>}
-        {ui.graphDate && <span className="w-32 min-w-0 truncate pr-2">Date</span>}
+        {ui.graphAuthor && <span className="w-30 min-w-0 truncate pr-2">{t("Author")}</span>}
+        {ui.graphDate && <span className="w-32 min-w-0 truncate pr-2">{t("Date")}</span>}
       </div>
       <div className="relative min-h-0 flex-1">
         <div
@@ -316,7 +319,7 @@ export function Graph(p: Props) {
           tabIndex={0}
           onKeyDown={onKey}
           role="listbox"
-          aria-label="Commit graph"
+          aria-label={t("Commit graph")}
           aria-multiselectable
           className="h-full overflow-auto outline-none"
         >
@@ -338,7 +341,7 @@ export function Graph(p: Props) {
                   >
                     <div style={{ width: refsW - 4 + graphW }} className="shrink-0" />
                     <span className="min-w-40 flex-1 truncate pr-3 italic text-muted-foreground">
-                      {"// WIP"} · {p.wip} changed file{p.wip === 1 ? "" : "s"}
+                      {p.wip === 1 ? t("// WIP · {count} changed file", { count: p.wip }) : t("// WIP · {count} changed files", { count: p.wip })}
                     </span>
                   </WithMenu>
                 );
@@ -443,6 +446,7 @@ function Pills({
   more: MoreHandle;
   checks: Record<string, CheckState>;
 }) {
+  const t = useT();
   if (!row.refs.length) return null;
   const main = row.refs[0];
   const tracked = row.refs.some((r) => r.kind === "remote" && main.kind === "local" && r.name.endsWith(`/${main.name}`));
@@ -472,7 +476,7 @@ function Pills({
           style={{ background: `color-mix(in oklab, ${lane(row.color)} 18%, var(--background))`, borderColor: lane(row.color) }}
         >
           <Icon className="size-3 shrink-0" aria-hidden />
-          {tracked && <Cloud className="size-3 shrink-0" aria-label="tracked on remote" />}
+          {tracked && <Cloud className="size-3 shrink-0" aria-label={t("tracked on remote")} />}
           <span className="truncate">{main.name}</span>
           <CheckBadge state={checks[main.name]} />
         </WithMenu>
@@ -481,7 +485,7 @@ function Pills({
         <MenuPrimitive.Trigger
           handle={more}
           payload={rest}
-          aria-label={`${rest.length} more: ${rest.map((r) => r.name).join(", ")}`}
+          aria-label={t("{count} more: {names}", { count: rest.length, names: rest.map((r) => r.name).join(", ") })}
           title={rest.map((r) => r.name).join("\n")}
           className="relative shrink-0 rounded-full border bg-background px-1.5 text-xs text-muted-foreground hover:text-foreground data-popup-open:text-foreground"
           onClick={(e) => e.stopPropagation()}

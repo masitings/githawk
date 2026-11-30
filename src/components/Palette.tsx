@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { prettyCombo, useSettings } from "@/lib/settings";
 import { fuzzy } from "@/lib/fuzzy";
+import { useT } from "@/lib/i18n";
 
 export type PaletteItem = { id: string; label: string; group: string; hint?: string; shortcut?: string; run: () => void };
 
@@ -15,6 +16,7 @@ type Props = {
 const LIMIT = 80;
 
 export function Palette({ open, onOpenChange, initial, items }: Props) {
+  const t = useT();
   const [q, setQ] = useState(initial);
   const [cursor, setCursor] = useState(0);
   const [all, setAll] = useState<PaletteItem[]>([]);
@@ -52,14 +54,14 @@ export function Palette({ open, onOpenChange, initial, items }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} className="top-24 translate-y-0 gap-0 p-0 sm:max-w-xl">
-        <DialogTitle className="sr-only">Command palette</DialogTitle>
+        <DialogTitle className="sr-only">{t("Command palette")}</DialogTitle>
         <input
           autoFocus
           role="combobox"
           aria-expanded
           aria-controls="palette-list"
           aria-activedescendant={shown[cursor] ? `palette-${cursor}` : undefined}
-          placeholder="Type a command, branch, file or commit…"
+          placeholder={t("Type a command, branch, file or commit…")}
           className="h-11 border-b bg-transparent px-4 text-sm outline-none"
           value={q}
           onChange={(e) => {
@@ -93,7 +95,7 @@ export function Palette({ open, onOpenChange, initial, items }: Props) {
               )}
             </li>
           ))}
-          {!shown.length && <li className="px-3 py-6 text-center text-sm text-muted-foreground">No matches</li>}
+          {!shown.length && <li className="px-3 py-6 text-center text-sm text-muted-foreground">{t("No matches")}</li>}
         </ul>
       </DialogContent>
     </Dialog>

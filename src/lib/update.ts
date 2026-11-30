@@ -4,6 +4,7 @@ import { check } from "@tauri-apps/plugin-updater";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { t } from "@/lib/i18n";
 
 export const appVersion = () => getVersion();
 
@@ -11,21 +12,21 @@ const osName = () => (/Windows/.test(navigator.userAgent) ? "Windows" : /Mac/.te
 
 // Opens a prefilled issue in the browser; the user reviews it and submits with their own GitHub account.
 export async function reportProblem() {
-  const [app, git] = await Promise.all([getVersion().catch(() => "?"), api.gitVersion().catch(() => "not found")]);
-  const body = `**What happened?**
+  const [app, git] = await Promise.all([getVersion().catch(() => "?"), api.gitVersion().catch(() => t("not found"))]);
+  const body = `${t("**What happened?**")}
 
 
-**What did you expect?**
+${t("**What did you expect?**")}
 
 
-**Steps to reproduce**
+${t("**Steps to reproduce**")}
 1.
 
-**Failing command** (from the command log, ⌘⇧R, if a git operation failed)
+${t("**Failing command** (from the command log, ⌘⇧R, if a git operation failed)")}
 
 
 ---
-GitHawk ${app} · ${osName()} · git ${git}
+${t("GitHawk {app} · {os} · git {git}", { app, os: osName(), git })}
 `;
   const q = new URLSearchParams({ body });
   await openUrl(`https://github.com/masitings/githawk/issues/new?${q}`);
@@ -36,18 +37,18 @@ export async function checkForUpdate(manual = false) {
   try {
     const update = await check();
     if (!update) {
-      if (manual) toast.success("GitHawk is up to date");
+      if (manual) toast.success(t("GitHawk is up to date"));
       return;
     }
-    toast(`GitHawk ${update.version} is available`, {
+    toast(t("GitHawk {version} is available", { version: update.version }), {
       duration: Infinity,
       action: {
-        label: "Update",
+        label: t("Update"),
         onClick: async () => {
-          const id = toast.loading(`Downloading GitHawk ${update.version}…`);
+          const id = toast.loading(t("Downloading GitHawk {version}…", { version: update.version }));
           try {
             await update.downloadAndInstall();
-            toast.success("Update installed", { id, duration: Infinity, action: { label: "Restart", onClick: () => relaunch() } });
+            toast.success(t("Update installed"), { id, duration: Infinity, action: { label: t("Restart"), onClick: () => relaunch() } });
           } catch (e) {
             toast.error(String(e), { id });
           }

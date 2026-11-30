@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 export type DropItem = { icon: LucideIcon; label: ReactNode; run: () => void };
 
@@ -14,6 +15,7 @@ type Props = {
 const W = 340;
 
 export function DropMenu({ at, title, items, undoKey, onClose }: Props) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -37,12 +39,13 @@ export function DropMenu({ at, title, items, undoKey, onClose }: Props) {
 
   const left = Math.max(8, Math.min(at.x + 8, innerWidth - W - 8));
   const top = Math.max(8, Math.min(at.y + 8, innerHeight - (items.length * 34 + 90)));
+  const [undoBefore, undoAfter] = t("Every operation can be undone with {key}", { key: "\u0000" }).split("\u0000");
 
   return (
     <div
       ref={ref}
       role="menu"
-      aria-label="Drop actions"
+      aria-label={t("Drop actions")}
       className="fixed z-50 rounded-[10px] border bg-panel p-1.5 text-sm shadow-overlay"
       style={{ left, top, width: W }}
     >
@@ -62,7 +65,7 @@ export function DropMenu({ at, title, items, undoKey, onClose }: Props) {
         </button>
       ))}
       <div className="mx-0 mt-1.5 border-t px-2.5 pt-1.5 pb-0.5 text-[11px] text-dim">
-        Every operation can be undone with <kbd className="rounded border bg-panel-2 px-1.5 font-mono">{undoKey}</kbd>
+        {undoBefore}<kbd className="rounded border bg-panel-2 px-1.5 font-mono">{undoKey}</kbd>{undoAfter}
       </div>
     </div>
   );

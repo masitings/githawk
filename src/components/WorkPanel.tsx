@@ -7,19 +7,20 @@ import { api, type FileStatus, type Op, type Status, type Target } from "@/lib/a
 import { confirm } from "@/lib/prompt";
 import { aiRun, getSettings, setSettings, useSettings } from "@/lib/settings";
 import { WithMenu, type MenuItem } from "@/components/Menu";
+import { useT } from "@/lib/i18n";
 
 const SUMMARY_MAX = 72;
 
-const STATUS: Record<string, [typeof Plus, string, string]> = {
-  A: [Plus, "Added", "var(--lane-3)"],
-  "?": [Plus, "Untracked", "var(--lane-3)"],
-  M: [Pencil, "Modified", "var(--lane-0)"],
-  T: [Pencil, "Type changed", "var(--lane-0)"],
-  D: [Minus, "Deleted", "var(--lane-4)"],
-  R: [ArrowRight, "Renamed", "var(--lane-2)"],
-  C: [Copy, "Copied", "var(--lane-2)"],
-  "!": [TriangleAlert, "Conflicted", "var(--lane-4)"],
-};
+const statusMap = (t: (key: string) => string): Record<string, [typeof Plus, string, string]> => ({
+  A: [Plus, t("Added"), "var(--lane-3)"],
+  "?": [Plus, t("Untracked"), "var(--lane-3)"],
+  M: [Pencil, t("Modified"), "var(--lane-0)"],
+  T: [Pencil, t("Type changed"), "var(--lane-0)"],
+  D: [Minus, t("Deleted"), "var(--lane-4)"],
+  R: [ArrowRight, t("Renamed"), "var(--lane-2)"],
+  C: [Copy, t("Copied"), "var(--lane-2)"],
+  "!": [TriangleAlert, t("Conflicted"), "var(--lane-4)"],
+});
 
 const INDENT = 14;
 
@@ -70,6 +71,8 @@ type Props = {
 };
 
 export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, run, onPush }: Props) {
+  const t = useT();
+  const statuses = statusMap(t);
   const ui = useSettings().ui;
   const spellCheck = ui.spellcheck;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -93,7 +96,8 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
 
   async function discard(files: FileStatus[]) {
     const n = files.length;
-    if (!(await confirm("Discard changes?", `Changes in ${n} file${n === 1 ? "" : "s"} will be lost.`, "Discard"))) return;
+    const detail = n === 1 ? t("Changes in {count} file will be lost.", { count: n }) : t("Changes in {count} files will be lost.", { count: n });
+    if (!(await confirm(t("Discard changes?"), detail, t("Discard")))) return;
     await run({
       op: "discard",
       tracked: files.filter((f) => f.unstaged !== "?").map((f) => f.path),
@@ -130,7 +134,7 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
 
   async function commit(e: React.FormEvent) {
     e.preventDefault();
-    if (await run({ op: "commit", summary, description, amend, sign }, amend ? "Amended" : "Committed")) {
+    if (await run({ op: "commit", summary, description, amend, sign }, amend ? t("Amended") : t("Committed"))) {
       setSummary("");
       setDescription("");
       setAmend(false);
@@ -141,7 +145,7 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
   async function stash(e: React.FormEvent) {
     e.preventDefault();
     const message = stashBody.trim() ? `${stashTitle.trim()}\n\n${stashBody.trim()}` : stashTitle.trim();
-    if (await run({ op: "stash-save", message, untracked: stashUntracked }, "Stashed")) {
+    if (await run({ op: "stash-save", message, untracked: stashUntracked }, t("Stashed"))) {
       setStashTitle("");
       setStashBody("");
     }
@@ -154,7 +158,7 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
           size="icon-xs"
           variant="ghost"
           className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-          aria-label={`Discard ${label}`}
+          aria-label={t("Discard {name}", { name: label })}
           onClick={() => discard(files)}
         >
           <Undo2 />
@@ -163,7 +167,7 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
           size="icon-xs"
           variant="ghost"
           className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-          aria-label={`Stage ${label}`}
+          aria-label={t("Stage {name}", { name: label })}
           onClick={() => run({ op: "stage", paths: files.map((f) => f.path) })}
         >
           <Plus />
@@ -174,7 +178,7 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
         size="icon-xs"
         variant="ghost"
         className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-        aria-label={`Unstage ${label}`}
+        aria-label={t("Unstage {name}", { name: label })}
         onClick={() => run({ op: "unstage", paths: files.map((f) => f.path) })}
       >
         <Minus />
@@ -185,7 +189,7 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
     const letter = f.conflicted ? "!" : (side === "staged" ? f.staged : f.unstaged) ?? "";
     const active = open?.path === f.path && open.target.kind === side;
     const tree = ui.fileView === "tree";
-    const [Icon, label, tone] = STATUS[letter] ?? [Pencil, letter, "var(--muted-foreground)"];
+    const [Icon, label, tone] = statuses[letter] ?? [Pencil, letter, "var(--muted-foreground)"];
     return (
       <li key={f.path} className="relative">
         {guides(depth)}
@@ -199,7 +203,7 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
           </Icon>
           <button
             className="min-w-0 flex-1 truncate text-left text-sm"
-            title={f.conflicted ? `${f.path} has conflicts: click to resolve` : f.path}
+            title={f.conflicted ? t("{path} has conflicts: click to resolve", { path: f.path }) : f.path}
             onClick={() => (f.conflicted ? onConflict(f.path) : onOpen({ kind: side }, f.path))}
           >
             {tree ? f.path.slice(f.path.lastIndexOf("/") + 1) : f.path}
@@ -235,7 +239,7 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
               <span className="truncate">{sub.name}</span>
               <span className="ml-auto shrink-0 rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground group-hover:hidden">{files.length}</span>
             </button>
-            {actions(files, side, `folder ${sub.path}`)}
+            {actions(files, side, t("folder {path}", { path: sub.path }))}
           </div>
         </li>,
       );
@@ -260,23 +264,45 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
     </Button>
   );
 
+  const commitLabel = !summary.trim()
+    ? t("Type a message to commit")
+    : amend
+      ? t("Amend commit")
+      : !staged.length
+        ? t("Stage changes to commit")
+        : t(
+            ui.pushAfterCommit
+              ? staged.length === 1
+                ? "Commit {count} file and push"
+                : "Commit {count} files and push"
+              : staged.length === 1
+                ? "Commit {count} file"
+                : "Commit {count} files",
+            { count: staged.length },
+          );
+  const stashLabel = !status.files.length
+    ? t("No changes to stash")
+    : !stashTitle.trim()
+      ? t("Type a message to stash")
+      : t(status.files.length === 1 ? "Stash {count} file" : "Stash {count} files", { count: status.files.length });
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-7 shrink-0 items-center gap-1 border-b bg-panel px-1.5" role="group" aria-label="File list view">
-        {viewButton("path", List, "Path")}
-        {viewButton("tree", FolderTree, "Tree")}
+      <div className="flex h-7 shrink-0 items-center gap-1 border-b bg-panel px-1.5" role="group" aria-label={t("File list view")}>
+        {viewButton("path", List, t("Path"))}
+        {viewButton("tree", FolderTree, t("Tree"))}
       </div>
       <section className="flex min-h-0 flex-1 flex-col border-b">
         <header className="flex items-center gap-2 px-3 py-2 text-sm font-medium">
-          Unstaged ({unstaged.length})
+          {t("Unstaged ({count})", { count: unstaged.length })}
           <span className="ml-auto flex gap-1">
             {unstaged.length > 0 && (
               <>
                 <Button size="xs" variant="ghost" onClick={() => discard(unstaged)}>
-                  Discard all
+                  {t("Discard all")}
                 </Button>
                 <Button size="xs" variant="outline" onClick={() => run({ op: "stage", paths: unstaged.map((f) => f.path) })}>
-                  Stage all
+                  {t("Stage all")}
                 </Button>
               </>
             )}
@@ -286,7 +312,7 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
       </section>
       <section className="flex min-h-0 flex-1 flex-col border-b">
         <header className="flex items-center gap-2 px-3 py-2 text-sm font-medium">
-          Staged ({staged.length})
+          {t("Staged ({count})", { count: staged.length })}
           {staged.length > 0 && (
             <Button
               size="xs"
@@ -294,27 +320,27 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
               className="ml-auto"
               onClick={() => run({ op: "unstage", paths: staged.map((f) => f.path) })}
             >
-              Unstage all
+              {t("Unstage all")}
             </Button>
           )}
         </header>
         <ul className="min-h-0 flex-1 overflow-auto px-1 pb-2">{list(staged, "staged")}</ul>
       </section>
       <div className="grid gap-2 p-3">
-        <div className="flex gap-1" role="tablist" aria-label="Commit or stash">
-          {(["commit", "stash"] as const).map((t) => (
+        <div className="flex gap-1" role="tablist" aria-label={t("Commit or stash")}>
+          {(["commit", "stash"] as const).map((modeKey) => (
             <Button
-              key={t}
+              key={modeKey}
               type="button"
               role="tab"
               size="xs"
               variant="ghost"
-              aria-selected={mode === t}
-              className={mode === t ? "bg-raised text-foreground" : "text-muted-foreground"}
-              onClick={() => setMode(t)}
+              aria-selected={mode === modeKey}
+              className={mode === modeKey ? "bg-raised text-foreground" : "text-muted-foreground"}
+              onClick={() => setMode(modeKey)}
             >
-              {t === "commit" ? <GitCommitHorizontal /> : <Archive />}
-              {t === "commit" ? "Commit" : "Stash"}
+              {modeKey === "commit" ? <GitCommitHorizontal /> : <Archive />}
+              {modeKey === "commit" ? t("Commit") : t("Stash")}
             </Button>
           ))}
         </div>
@@ -323,13 +349,13 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
           <form onSubmit={commit} className="grid gap-2">
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={amend} onCheckedChange={(v) => toggleAmend(v === true)} />
-              Amend previous commit
+              {t("Amend previous commit")}
             </label>
             <div className="rounded-md border bg-panel-2 focus-within:ring-3 focus-within:ring-ring/50">
               <div className="flex items-center gap-1 pr-1.5">
                 <input
-                  aria-label="Commit summary"
-                  placeholder="Commit summary"
+                  aria-label={t("Commit summary")}
+                  placeholder={t("Commit summary")}
                   spellCheck={spellCheck}
                   value={summary}
                   onChange={(e) => setSummary(e.currentTarget.value)}
@@ -342,8 +368,8 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
                   type="button"
                   size="icon-xs"
                   variant="ghost"
-                  aria-label="Generate commit message with AI"
-                  title="Generate from staged changes with AI"
+                  aria-label={t("Generate commit message with AI")}
+                  title={t("Generate from staged changes with AI")}
                   disabled={generating || !staged.length}
                   onClick={generate}
                 >
@@ -351,8 +377,8 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
                 </Button>
               </div>
               <textarea
-                aria-label="Commit description"
-                placeholder="Description"
+                aria-label={t("Commit description")}
+                placeholder={t("Description")}
                 spellCheck={spellCheck}
                 rows={3}
                 value={description}
@@ -361,49 +387,43 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
               />
             </div>
             {summary.length > SUMMARY_MAX && (
-              <p className="text-xs text-destructive">Keep the summary under {SUMMARY_MAX} characters; put details in the description.</p>
+              <p className="text-xs text-destructive">{t("Keep the summary under {count} characters; put details in the description.", { count: SUMMARY_MAX })}</p>
             )}
             <details className="group text-sm">
               <summary className="flex cursor-pointer list-none items-center gap-1 text-muted-foreground select-none hover:text-foreground">
                 <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
-                Commit options
+                {t("Commit options")}
               </summary>
               <div className="grid gap-2 pt-2 pl-1">
                 <label className="flex items-center gap-2">
                   <Checkbox checked={sign} onCheckedChange={(v) => setSign(v === true)} />
-                  Sign commit (GPG/SSH)
+                  {t("Sign commit (GPG/SSH)")}
                 </label>
                 <label className="flex items-center gap-2">
                   <Checkbox checked={ui.pushAfterCommit} onCheckedChange={(v) => setSettings({ ui: { ...getSettings().ui, pushAfterCommit: v === true } })} />
-                  Push after committing
+                  {t("Push after committing")}
                 </label>
               </div>
             </details>
             <Button type="submit" className="h-9" disabled={!summary.trim() || (!staged.length && !amend)}>
               <GitCommitHorizontal />
-              {!summary.trim()
-                ? "Type a message to commit"
-                : amend
-                  ? "Amend commit"
-                  : !staged.length
-                    ? "Stage changes to commit"
-                    : `Commit ${staged.length} file${staged.length === 1 ? "" : "s"}${ui.pushAfterCommit ? " and push" : ""}`}
+              {commitLabel}
             </Button>
           </form>
         ) : (
           <form onSubmit={stash} className="grid gap-2">
             <div className="rounded-md border bg-panel-2 focus-within:ring-3 focus-within:ring-ring/50">
               <input
-                aria-label="Stash title"
-                placeholder="Stash title"
+                aria-label={t("Stash title")}
+                placeholder={t("Stash title")}
                 spellCheck={spellCheck}
                 value={stashTitle}
                 onChange={(e) => setStashTitle(e.currentTarget.value)}
                 className="h-9 w-full bg-transparent px-2.5 text-sm outline-none placeholder:text-muted-foreground"
               />
               <textarea
-                aria-label="Stash description"
-                placeholder="Description"
+                aria-label={t("Stash description")}
+                placeholder={t("Description")}
                 spellCheck={spellCheck}
                 rows={3}
                 value={stashBody}
@@ -413,11 +433,11 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
             </div>
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={stashUntracked} onCheckedChange={(v) => setStashUntracked(v === true)} />
-              Include untracked files
+              {t("Include untracked files")}
             </label>
             <Button type="submit" className="h-9" disabled={!status.files.length || !stashTitle.trim()}>
               <Archive />
-              {!status.files.length ? "No changes to stash" : !stashTitle.trim() ? "Type a message to stash" : `Stash ${status.files.length} file${status.files.length === 1 ? "" : "s"}`}
+              {stashLabel}
             </Button>
           </form>
         )}

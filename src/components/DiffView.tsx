@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { api, type FileDiff, type Line, type Mode, type Target } from "@/lib/api";
 import { confirm } from "@/lib/prompt";
 import { changedSpans, TAB } from "@/lib/worddiff";
+import { useT } from "@/lib/i18n";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|ico|svg|avif)$/i;
 const ALIAS: Record<string, string> = { tsx: "typescript", jsx: "javascript", mjs: "javascript", cjs: "javascript", yml: "yaml" };
@@ -62,6 +63,7 @@ function Seg({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function DiffView({ root, target, path, version, onClose, onFile }: Props) {
+  const t = useT();
   const [file, setFile] = useState<FileDiff | null>(null);
   const [error, setError] = useState("");
   const [split, setSplit] = useState(() => stored("githawk.diff.split"));
@@ -108,7 +110,7 @@ export function DiffView({ root, target, path, version, onClose, onFile }: Props
     const lines: [number, number][] = picked.length
       ? picked
       : file.hunks[hunk].lines.map((_, l) => [hunk, l] as [number, number]);
-    if (mode === "discard" && !(await confirm("Discard changes?", `${lines.length} line(s) in ${path} will be lost.`, "Discard")))
+    if (mode === "discard" && !(await confirm(t("Discard changes?"), t("{count} line(s) in {path} will be lost.", { count: lines.length, path }), t("Discard"))))
       return;
     try {
       await api.applyLines(root, path, mode, lines);
@@ -144,7 +146,7 @@ export function DiffView({ root, target, path, version, onClose, onFile }: Props
   let budget = all ? Infinity : LIMIT;
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={`Diff of ${path}`}>
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t("Diff of {path}", { path })}>
       <header className="flex h-10 shrink-0 items-center gap-2 overflow-x-auto border-b px-3 text-sm">
         <span className="min-w-20 shrink truncate font-medium" title={path}>
           {file?.old_path ? `${file.old_path} → ${path}` : path}
@@ -154,79 +156,79 @@ export function DiffView({ root, target, path, version, onClose, onFile }: Props
             size="xs"
             variant="outline"
             className="shrink-0"
-            title="Edit in working directory"
+            title={t("Edit in working directory")}
             onClick={() => api.openFile(root, path).catch((e) => toast.error(String(e)))}
           >
-            <Pencil /> Edit
+            <Pencil /> {t("Edit")}
           </Button>
         )}
         <span className="min-w-0 flex-1" />
-        <Seg label="View">
+        <Seg label={t("View")}>
           <button className={seg(full)} aria-pressed={full} onClick={() => setFull(true)}>
-            File view
+            {t("File view")}
           </button>
           <button className={seg(!full)} aria-pressed={!full} onClick={() => setFull(false)}>
-            Diff view
+            {t("Diff view")}
           </button>
         </Seg>
         <span className="min-w-0 flex-1" />
         {onFile && (
-          <Seg label="File">
+          <Seg label={t("File")}>
             <button className={seg(false)} onClick={() => onFile("blame")}>
-              Blame
+              {t("Blame")}
             </button>
             <button className={seg(false)} onClick={() => onFile("history")}>
-              History
+              {t("History")}
             </button>
           </Seg>
         )}
-        <Seg label="Changes">
-          <button className={seg(false)} aria-label="Previous change" title="Previous change" onClick={() => jump(-1)}>
+        <Seg label={t("Changes")}>
+          <button className={seg(false)} aria-label={t("Previous change")} title={t("Previous change")} onClick={() => jump(-1)}>
             <ArrowUp className="size-3.5" />
           </button>
-          <button className={seg(false)} aria-label="Next change" title="Next change" onClick={() => jump(1)}>
+          <button className={seg(false)} aria-label={t("Next change")} title={t("Next change")} onClick={() => jump(1)}>
             <ArrowDown className="size-3.5" />
           </button>
         </Seg>
         {!full && (
-          <Seg label="Diff layout">
-            <button className={seg(!split)} aria-pressed={!split} aria-label="Unified" title="Unified" onClick={() => setSplit(false)}>
+          <Seg label={t("Diff layout")}>
+            <button className={seg(!split)} aria-pressed={!split} aria-label={t("Unified")} title={t("Unified")} onClick={() => setSplit(false)}>
               <Rows2 className="size-3.5" />
             </button>
-            <button className={seg(split)} aria-pressed={split} aria-label="Split" title="Split" onClick={() => setSplit(true)}>
+            <button className={seg(split)} aria-pressed={split} aria-label={t("Split")} title={t("Split")} onClick={() => setSplit(true)}>
               <Columns2 className="size-3.5" />
             </button>
           </Seg>
         )}
-        <Seg label="Whitespace">
+        <Seg label={t("Whitespace")}>
           <button
             className={seg(ws)}
             aria-pressed={ws}
-            aria-label="Ignore whitespace"
-            title={ws && (target.kind === "staged" || target.kind === "unstaged") ? "Ignoring whitespace. Line staging is off." : "Ignore whitespace"}
+            aria-label={t("Ignore whitespace")}
+            title={ws && (target.kind === "staged" || target.kind === "unstaged") ? t("Ignoring whitespace. Line staging is off.") : t("Ignore whitespace")}
             onClick={() => setWs(!ws)}
           >
             <Pilcrow className="size-3.5" />
           </button>
         </Seg>
-        <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Close diff" onClick={onClose}>
+        <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label={t("Close diff")} onClick={onClose}>
           <X />
         </Button>
       </header>
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto font-mono text-xs leading-5" style={{ tabSize: TAB }}>
         {full && file && !file.binary && <FullFile root={root} revs={revs} file={file} lang={lang} version={version} />}
         {error && <p className="p-3 text-destructive">{error}</p>}
-        {!file && !error && <p className="p-3 font-sans text-muted-foreground">No changes in this file.</p>}
+        {!file && !error && <p className="p-3 font-sans text-muted-foreground">{t("No changes in this file.")}</p>}
         {file && IMAGE.test(path) && <ImageDiff root={root} revs={revs} path={path} oldPath={file.old_path ?? path} version={version} />}
-        {file?.binary && !IMAGE.test(path) && <p className="p-3 text-muted-foreground">Binary file changed.</p>}
-        {file && !file.binary && !file.hunks.length && !full && <p className="p-3 text-muted-foreground">No content changes.</p>}
+        {file?.binary && !IMAGE.test(path) && <p className="p-3 text-muted-foreground">{t("Binary file changed.")}</p>}
+        {file && !file.binary && !file.hunks.length && !full && <p className="p-3 text-muted-foreground">{t("No content changes.")}</p>}
         {!full && file?.hunks.map((h, hi) => {
           if (budget <= 0) return null;
           const shown = h.lines.slice(0, budget);
           budget -= h.lines.length;
           const spans = changedSpans(shown);
           const nSel = [...sel].filter((k) => k.startsWith(`${hi}:`)).length;
-          const what = nSel ? `${nSel} line${nSel === 1 ? "" : "s"}` : "hunk";
+          const what = nSel ? (nSel === 1 ? t("{count} line", { count: nSel }) : t("{count} lines", { count: nSel })) : t("hunk");
           return (
             <div key={hi} className="border-b" data-change>
               <div className="sticky top-0 z-10 flex items-center gap-2 bg-muted px-3 py-1 text-muted-foreground">
@@ -236,15 +238,15 @@ export function DiffView({ root, target, path, version, onClose, onFile }: Props
                     {target.kind === "unstaged" ? (
                       <>
                         <Button size="xs" variant="outline" onClick={() => apply("discard", hi)}>
-                          Discard {what}
+                          {t("Discard {what}", { what })}
                         </Button>
                         <Button size="xs" onClick={() => apply("stage", hi)}>
-                          Stage {what}
+                          {t("Stage {what}", { what })}
                         </Button>
                       </>
                     ) : (
                       <Button size="xs" onClick={() => apply("unstage", hi)}>
-                        Unstage {what}
+                        {t("Unstage {what}", { what })}
                       </Button>
                     )}
                   </span>
@@ -263,7 +265,7 @@ export function DiffView({ root, target, path, version, onClose, onFile }: Props
         {!full && !all && lineCount > LIMIT && (
           <div className="p-3 font-sans">
             <Button variant="outline" size="sm" onClick={() => setAll(true)}>
-              Show all {lineCount.toLocaleString()} lines
+              {t("Show all {count} lines", { count: lineCount.toLocaleString() })}
             </Button>
           </div>
         )}
@@ -274,6 +276,7 @@ export function DiffView({ root, target, path, version, onClose, onFile }: Props
 
 /** The whole file at the new revision (old one for deletions), with changed lines tinted. */
 function FullFile({ root, revs, file, lang, version }: { root: string; revs: string[]; file: FileDiff; lang: string | null; version: number }) {
+  const t = useT();
   const deleted = file.status === "D";
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -302,7 +305,7 @@ function FullFile({ root, revs, file, lang, version }: { root: string; revs: str
     return m;
   }, [file, deleted]);
   if (error) return <p className="p-3 font-sans text-destructive">{error}</p>;
-  if (text === null) return <p className="p-3 font-sans text-muted-foreground">Loading…</p>;
+  if (text === null) return <p className="p-3 font-sans text-muted-foreground">{t("Loading…")}</p>;
   const lines = text.replace(/\n$/, "").split("\n");
   const shown = all ? lines : lines.slice(0, LIMIT);
   return (
@@ -326,7 +329,7 @@ function FullFile({ root, revs, file, lang, version }: { root: string; revs: str
       {!all && lines.length > LIMIT && (
         <div className="p-3 font-sans">
           <Button variant="outline" size="sm" onClick={() => setAll(true)}>
-            Show all {lines.length.toLocaleString()} lines
+            {t("Show all {count} lines", { count: lines.length.toLocaleString() })}
           </Button>
         </div>
       )}
@@ -444,6 +447,7 @@ function ImageDiff({
   oldPath: string;
   version: number;
 }) {
+  const t = useT();
   const [urls, setUrls] = useState<(string | null)[]>([null, null]);
   useEffect(() => {
     let made: string[] = [];
@@ -466,16 +470,19 @@ function ImageDiff({
   }, [root, revs[0], revs[1], path, oldPath, version]);
   return (
     <div className="grid grid-cols-2 gap-4 p-4 font-sans">
-      {["Before", "After"].map((label, i) => (
-        <figure key={label} className="grid gap-2">
-          <figcaption className="text-xs text-muted-foreground">{label}</figcaption>
-          {urls[i] ? (
-            <img src={urls[i]!} alt={`${label}: ${path}`} className="max-h-96 max-w-full rounded border bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-[length:16px_16px] object-contain" />
-          ) : (
-            <p className="text-sm text-muted-foreground">None</p>
-          )}
-        </figure>
-      ))}
+      {(["Before", "After"] as const).map((src, i) => {
+        const label = t(src);
+        return (
+          <figure key={src} className="grid gap-2">
+            <figcaption className="text-xs text-muted-foreground">{label}</figcaption>
+            {urls[i] ? (
+              <img src={urls[i]!} alt={t("{label}: {path}", { label, path })} className="max-h-96 max-w-full rounded border bg-[repeating-conic-gradient(#8882_0_25%,transparent_0_50%)] bg-[length:16px_16px] object-contain" />
+            ) : (
+              <p className="text-sm text-muted-foreground">{t("None")}</p>
+            )}
+          </figure>
+        );
+      })}
     </div>
   );
 }
