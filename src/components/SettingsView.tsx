@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
 import { Copy, ExternalLink, KeyRound, Upload, Pencil, Plus, Search, Settings as Gear, ShieldCheck, Trash2, X } from "lucide-react";
@@ -21,8 +21,8 @@ export const PROVIDERS: (Keyed & { id: Provider })[] = [
   {
     id: "github",
     name: "GitHub",
-    url: "https://github.com/settings/tokens/new?scopes=repo,write:public_key&description=GitHawk",
-    hint: "Token with the repo and write:public_key scopes",
+    url: "https://github.com/settings/tokens/new?scopes=repo,write:public_key,write:ssh_signing_key&description=GitHawk",
+    hint: "Token with the repo, write:public_key and write:ssh_signing_key scopes",
   },
   {
     id: "gitlab",
@@ -825,12 +825,34 @@ function TokenRow({ provider, azureOrg, text }: { provider: Keyed; azureOrg: str
   const t = useT();
   const [has, setHas] = useState(false);
   const [token, setToken] = useState("");
+  const [code, setCode] = useState<string | null>(null);
+  const [canSignIn, setCanSignIn] = useState(false);
   const acct = account(provider.id);
   const name = provider.id.startsWith("ai-") ? t(provider.name) : provider.name;
 
   useEffect(() => {
     api.hasToken(acct).then(setHas).catch(() => setHas(false));
   }, [acct]);
+
+  useEffect(() => {
+    if (provider.id === "github") api.githubSignInAvailable().then(setCanSignIn).catch(() => {});
+  }, [provider.id]);
+
+  async function signIn() {
+    try {
+      const d = await api.githubDeviceStart();
+      setCode(d.user_code);
+      await navigator.clipboard.writeText(d.user_code).catch(() => {});
+      await openUrl(d.verification_uri);
+      await api.githubDevicePoll(acct, d.device_code, d.interval);
+      setHas(true);
+      toast.success(t("{name} saved", { name }));
+    } catch (e) {
+      toast.error(String(e));
+    } finally {
+      setCode(null);
+    }
+  }
 
   async function save() {
     const value = provider.id === "azure" ? `${azureOrg.trim()}\n${token.trim()}` : token.trim();
@@ -865,8 +887,17 @@ function TokenRow({ provider, azureOrg, text }: { provider: Keyed; azureOrg: str
           >
             {t("Disconnect")}
           </Button>
+        ) : code ? (
+          <span className="text-xs text-dim">
+            {t("Enter {code} in the browser (copied)", { code })}
+          </span>
         ) : (
           <>
+            {canSignIn && (
+              <Button size="sm" onClick={signIn}>
+                {t("Sign in with GitHub")}
+              </Button>
+            )}
             <Input
               type="password"
               autoComplete="off"
@@ -986,7 +1017,7 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 function KeysSection({ profile, onUse, onConnect }: { profile: Profile; onUse: (key: string) => void; onConnect: () => void }) {
   const t = useT();
   const { servers } = useSettings();
-  const [targets, setTargets] = useState<{ key: string; name: string }[]>([]);
+  const [targets, setTargets] = useState<{ key: string; name: string; github: boolean }[]>([]);
   const [ssh, setSsh] = useState<SshKey[] | null>(null);
   const [gpg, setGpg] = useState<GpgKey[] | null>(null);
   const [config, setConfig] = useState<Record<string, string>>({});
@@ -1000,17 +1031,17 @@ function KeysSection({ profile, onUse, onConnect }: { profile: Profile; onUse: (
 
   useEffect(() => {
     const all = [
-      ...PROVIDERS.filter((p) => p.id !== "azure").map((p) => ({ key: p.id, name: p.name })),
-      ...servers.filter((x) => x.host.trim()).map((x) => ({ key: x.host.trim(), name: x.host.trim() })),
+      ...PROVIDERS.filter((p) => p.id !== "azure").map((p) => ({ key: p.id, name: p.name, github: p.id === "github" })),
+      ...servers.filter((x) => x.host.trim()).map((x) => ({ key: x.host.trim(), name: x.host.trim(), github: x.kind === "github" })),
     ];
     Promise.all(all.map((t) => api.hasToken(account(t.key)).catch(() => false))).then((has) => setTargets(all.filter((_, i) => has[i])));
   }, [servers, profile.id]);
 
-  async function upload(key: SshKey, to: { key: string; name: string }) {
+  async function upload(key: SshKey, to: { key: string; name: string }, signing = false) {
     const id = toast.loading(t("Adding the key to {name}…", { name: to.name }));
     try {
-      await api.addSshKey(to.key, account(to.key), key.path);
-      toast.success(t("SSH key added to {name}", { name: to.name }), { id });
+      await api.addSshKey(to.key, account(to.key), key.path, signing);
+      toast.success(signing ? t("SSH signing key added to {name}", { name: to.name }) : t("SSH key added to {name}", { name: to.name }), { id });
     } catch (e) {
       toast.error(String(e), { id });
     }
@@ -1064,10 +1095,13 @@ function KeysSection({ profile, onUse, onConnect }: { profile: Profile; onUse: (
                 <Upload /> {t("Add to…")}
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-48">
-                {targets.map((t) => (
-                  <DropdownMenuItem key={t.key} onClick={() => upload(k, t)}>
-                    {t.name}
-                  </DropdownMenuItem>
+                {targets.map((to) => (
+                  <Fragment key={to.key}>
+                    <DropdownMenuItem onClick={() => upload(k, to)}>{to.name}</DropdownMenuItem>
+                    {to.github && (
+                      <DropdownMenuItem onClick={() => upload(k, to, true)}>{t("{name} · signing key", { name: to.name })}</DropdownMenuItem>
+                    )}
+                  </Fragment>
                 ))}
                 {!targets.length && <DropdownMenuItem onClick={onConnect}>{t("Connect a provider first…")}</DropdownMenuItem>}
               </DropdownMenuContent>

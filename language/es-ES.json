@@ -771,7 +771,7 @@
   "Title": "Título",
   "Toggle sidebar": "Alternar barra lateral",
   "Toggle terminal": "Alternar terminal",
-  "Token with the repo and write:public_key scopes": "Token con los ámbitos repo y write:public_key",
+  "Token with the repo, write:public_key and write:ssh_signing_key scopes": "Token con los ámbitos repo, write:public_key y write:ssh_signing_key",
   "Tokens are kept in the OS keychain (Keychain, Credential Manager or Secret Service), never in files or logs, and are only sent to their provider.": "Los tokens se guardan en el llavero del sistema (Keychain, Credential Manager o Secret Service), nunca en archivos ni registros, y solo se envían a su proveedor.",
   "Top center": "Arriba centro",
   "Top left": "Arriba izquierda",
@@ -935,5 +935,9 @@
   "🚇 Infrastructure": "🚇 Infraestructura",
   "🚧 Maintenance": "🚧 Mantenimiento",
   "🛡️ Security": "🛡️ Seguridad",
-  "🤔 Ideas": "🤔 Ideas"
+  "🤔 Ideas": "🤔 Ideas",
+  "Sign in with GitHub": "Iniciar sesión con GitHub",
+  "Enter {code} in the browser (copied)": "Introduce {code} en el navegador (copiado)",
+  "SSH signing key added to {name}": "Clave SSH de firma añadida a {name}",
+  "{name} · signing key": "{name} · clave de firma"
 }

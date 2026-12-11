@@ -771,7 +771,7 @@
   "Title": "Title",
   "Toggle sidebar": "Toggle sidebar",
   "Toggle terminal": "Toggle terminal",
-  "Token with the repo and write:public_key scopes": "Token with the repo and write:public_key scopes",
+  "Token with the repo, write:public_key and write:ssh_signing_key scopes": "Token with the repo, write:public_key and write:ssh_signing_key scopes",
   "Tokens are kept in the OS keychain (Keychain, Credential Manager or Secret Service), never in files or logs, and are only sent to their provider.": "Tokens are kept in the OS keychain (Keychain, Credential Manager or Secret Service), never in files or logs, and are only sent to their provider.",
   "Top center": "Top center",
   "Top left": "Top left",
@@ -935,5 +935,9 @@
   "🚇 Infrastructure": "🚇 Infrastructure",
   "🚧 Maintenance": "🚧 Maintenance",
   "🛡️ Security": "🛡️ Security",
-  "🤔 Ideas": "🤔 Ideas"
+  "🤔 Ideas": "🤔 Ideas",
+  "Sign in with GitHub": "Sign in with GitHub",
+  "Enter {code} in the browser (copied)": "Enter {code} in the browser (copied)",
+  "SSH signing key added to {name}": "SSH signing key added to {name}",
+  "{name} · signing key": "{name} · signing key"
 }
