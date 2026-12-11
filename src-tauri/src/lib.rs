@@ -230,6 +230,18 @@ async fn diff(
     .await
 }
 
+#[derive(Serialize)]
+struct CleanPreview {
+    untracked: Vec<String>,
+    ignored: Vec<String>,
+}
+
+#[tauri::command]
+async fn clean_preview(root: String) -> Res<CleanPreview> {
+    let (untracked, ignored) = blocking(move || inspect::clean_preview(&root)).await?;
+    Ok(CleanPreview { untracked, ignored })
+}
+
 #[tauri::command]
 async fn ignore(root: String, pattern: String) -> Res<()> {
     blocking(move || ops::ignore(Path::new(&root), &pattern)).await
@@ -685,6 +697,7 @@ pub fn run() {
             find_row,
             search,
             search_code,
+            clean_preview,
             status,
             refs,
             diff,

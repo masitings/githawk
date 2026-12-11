@@ -337,6 +337,21 @@ pub fn last_fetch(root: &str) -> Option<i64> {
     )
 }
 
+/// Paths `git clean -d` would remove: untracked ones, then ignored ones (`-X`).
+pub fn clean_preview(root: &str) -> Result<(Vec<String>, Vec<String>), String> {
+    let list = |extra: &[&str]| -> Result<Vec<String>, String> {
+        let mut args = vec!["clean", "-n", "-d"];
+        args.extend(extra);
+        let out = run(Path::new(root), &args, None)?;
+        Ok(out
+            .lines()
+            .filter_map(|l| l.strip_prefix("Would remove "))
+            .map(str::to_owned)
+            .collect())
+    };
+    Ok((list(&[])?, list(&["-X"])?))
+}
+
 /// Commits on any ref that add or remove `text`, newest first (`git log -S`).
 pub fn pickaxe(root: &str, text: &str) -> Result<Vec<String>, String> {
     if text.is_empty() {

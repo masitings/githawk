@@ -89,6 +89,7 @@ export type Op =
   | { op: "rebase"; onto: string }
   | { op: "abort"; state: string }
   | { op: "continue"; state: string }
+  | { op: "clean"; ignored?: boolean }
   | { op: "stash-save"; message: string; untracked: boolean; staged?: boolean; paths?: string[] }
   | { op: "stash-apply"; index: number }
   | { op: "stash-pop"; index: number }
@@ -155,6 +156,7 @@ export const api = {
   findRow: (root: string, id: string) => invoke<number | null>("find_row", { root, id }),
   search: (root: string, query: string) => invoke<number[]>("search", { root, query }),
   searchCode: (root: string, text: string) => invoke<number[]>("search_code", { root, text }),
+  cleanPreview: (root: string) => invoke<{ untracked: string[]; ignored: string[] }>("clean_preview", { root }),
   status: (root: string) => invoke<Status>("status", { root }),
   refs: (root: string) => invoke<Refs>("refs", { root }),
   diff: (root: string, target: Target, file?: string, ignoreWhitespace = false) =>

@@ -159,6 +159,11 @@ pub enum Op {
         #[serde(default)]
         base: Option<String>,
     },
+    /// Removes untracked files and folders; `ignored` also removes ignored ones (`git clean -x`).
+    Clean {
+        #[serde(default)]
+        ignored: bool,
+    },
     /// Oldest first.
     CherryPick {
         ids: Vec<String>,
@@ -251,6 +256,7 @@ impl Op {
             Op::Stage { .. } => "Stage".into(),
             Op::Unstage { .. } => "Unstage".into(),
             Op::Discard { .. } => "Discard".into(),
+            Op::Clean { .. } => "Clean untracked files".into(),
             Op::Commit {
                 summary,
                 amend: true,
@@ -452,6 +458,8 @@ impl Op {
                 return Ok(cmds);
             }
             Op::Autosquash { base } => autosquash(base.as_deref())?,
+            Op::Clean { ignored: false } => a(&["clean", "-fdq"]),
+            Op::Clean { ignored: true } => a(&["clean", "-fdqx"]),
             Op::CherryPick { ids } => with_args(a(&["cherry-pick"]), ids)?,
             Op::Revert { ids } => with_args(a(&["revert", "--no-edit"]), ids)?,
             Op::Bisect { term, id, start } => {
@@ -1047,6 +1055,46 @@ mod tests {
         let base = git(&["rev-parse", "HEAD~3"]).trim().to_owned();
         op(&format!(r#"{{"op":"autosquash","base":"{base}"}}"#));
         assert_eq!(git(&["log", "--format=%s"]), "x\nc\nb\na\n");
+    }
+
+    #[test]
+    fn clean_previews_then_removes_untracked_and_optionally_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        let root = p.to_str().unwrap();
+        let git = |args: &[&str]| run(p, args, None).unwrap();
+        let op = |json: &str| {
+            let op: Op = serde_json::from_str(json).unwrap();
+            for c in op.commands().unwrap() {
+                let args: Vec<&str> = c.iter().map(String::as_str).collect();
+                run(p, &args, None).unwrap_or_else(|e| panic!("{json}: {e}"));
+            }
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["config", "user.email", "t@t"]);
+        git(&["config", "user.name", "t"]);
+        std::fs::write(p.join(".gitignore"), "build/\n").unwrap();
+        std::fs::write(p.join("kept"), "k").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "init"]);
+        std::fs::write(p.join("kept"), "edited").unwrap();
+        std::fs::create_dir_all(p.join("build")).unwrap();
+        std::fs::write(p.join("build/out"), "o").unwrap();
+        std::fs::create_dir_all(p.join("tmp")).unwrap();
+        std::fs::write(p.join("tmp/x"), "x").unwrap();
+        std::fs::write(p.join("scratch"), "s").unwrap();
+
+        let (untracked, ignored) = crate::inspect::clean_preview(root).unwrap();
+        assert_eq!(untracked, ["scratch", "tmp/"]);
+        assert_eq!(ignored, ["build/"]);
+
+        op(r#"{"op":"clean"}"#);
+        assert!(!p.join("scratch").exists() && !p.join("tmp").exists());
+        assert!(p.join("build/out").exists());
+        assert_eq!(std::fs::read_to_string(p.join("kept")).unwrap(), "edited");
+
+        op(r#"{"op":"clean","ignored":true}"#);
+        assert!(!p.join("build").exists());
     }
 
     #[test]

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { api, type FileStatus, type Op, type Status, type Target } from "@/lib/api";
-import { confirm } from "@/lib/prompt";
+import { ask, confirm } from "@/lib/prompt";
 import { aiRun, getSettings, setSettings, useSettings } from "@/lib/settings";
 import { WithMenu, type MenuItem } from "@/components/Menu";
 import { useT } from "@/lib/i18n";
@@ -104,6 +104,33 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
       tracked: files.filter((f) => f.unstaged !== "?").map((f) => f.path),
       untracked: files.filter((f) => f.unstaged === "?").map((f) => f.path),
     });
+  }
+
+  async function clean() {
+    let preview;
+    try {
+      preview = await api.cleanPreview(root);
+    } catch (e) {
+      return toast.error(String(e));
+    }
+    const { untracked, ignored } = preview;
+    if (!untracked.length && !ignored.length) return toast(t("Nothing to clean"));
+    const body = [
+      ...(untracked.length ? [`${t("Untracked")}:`, ...untracked] : []),
+      ...(untracked.length && ignored.length ? [""] : []),
+      ...(ignored.length ? [`${t("Ignored files")}:`, ...ignored] : []),
+    ].join("\n");
+    const r = await ask({
+      title: t("Clean untracked files?"),
+      description: t("Deleted files can't be restored, not even with Undo."),
+      body,
+      checks: ignored.length
+        ? [{ name: "ignored", label: t("Also delete ignored files ({count})", { count: ignored.length }), value: !untracked.length }]
+        : [],
+      confirm: t("Delete"),
+      destructive: true,
+    });
+    if (r) await run({ op: "clean", ignored: r.checked.ignored ?? false }, t("Cleaned"));
   }
 
   async function toggleAmend(on: boolean) {
@@ -305,6 +332,9 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
         <header className="flex items-center gap-2 px-3 py-2 text-sm font-medium">
           {t("Unstaged ({count})", { count: unstaged.length })}
           <span className="ml-auto flex gap-1">
+            <Button size="xs" variant="ghost" onClick={clean}>
+              {t("Clean…")}
+            </Button>
             {unstaged.length > 0 && (
               <>
                 <Button size="xs" variant="ghost" onClick={() => discard(unstaged)}>
