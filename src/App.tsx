@@ -137,13 +137,13 @@ export default function App() {
     if (dir) await openPath(dir);
   }
 
-  async function cloneFrom(url: string) {
+  async function cloneFrom(url: string, depth?: number) {
     const parent = await pickFolder({ directory: true, title: t("Clone into folder") });
     if (!parent) return;
     setCloneOpen(false);
     const toastId = toast.loading(t("Cloning…"));
     try {
-      const dest = await api.clone(url, parent);
+      const dest = await api.clone(url, parent, depth);
       toast.success(t("Cloned"), { id: toastId });
       await openPath(dest);
     } catch (e) {

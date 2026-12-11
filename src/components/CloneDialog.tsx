@@ -9,7 +9,7 @@ import { useT } from "@/lib/i18n";
 
 const NAMES: Record<string, string> = { github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", azure: "Azure DevOps" };
 
-type Props = { open: boolean; onOpenChange: (o: boolean) => void; onClone: (url: string) => void };
+type Props = { open: boolean; onOpenChange: (o: boolean) => void; onClone: (url: string, depth?: number) => void };
 
 export function CloneDialog({ open, onOpenChange, onClone }: Props) {
   const t = useT();
@@ -20,6 +20,8 @@ export function CloneDialog({ open, onOpenChange, onClone }: Props) {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
   const [ssh, setSsh] = useState(false);
+  const [shallow, setShallow] = useState(false);
+  const [depth, setDepth] = useState(100);
 
   useEffect(() => {
     if (!open) return;
@@ -53,7 +55,7 @@ export function CloneDialog({ open, onOpenChange, onClone }: Props) {
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (url.trim()) onClone(url.trim());
+            if (url.trim()) onClone(url.trim(), shallow ? depth : undefined);
           }}
         >
           <label className="grid gap-1.5 text-sm">
@@ -101,6 +103,19 @@ export function CloneDialog({ open, onOpenChange, onClone }: Props) {
               </ul>
             </div>
           )}
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={shallow} onChange={(e) => setShallow(e.currentTarget.checked)} />
+            {t("Only the latest commits")}
+            <Input
+              type="number"
+              min={1}
+              className="h-7 w-20"
+              aria-label={t("Number of commits")}
+              disabled={!shallow}
+              value={depth}
+              onChange={(e) => setDepth(Math.max(1, Math.floor(Number(e.currentTarget.value)) || 1))}
+            />
+          </label>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t("Cancel")}

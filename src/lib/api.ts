@@ -168,7 +168,7 @@ export const api = {
   applyLines: (root: string, file: string, mode: Mode, selected: [number, number][]) =>
     invoke<void>("apply_lines", { root, file, mode, selected }),
   run: (root: string, op: Op) => invoke<void>("run_op", { root, op }),
-  clone: (url: string, parent: string) => invoke<string>("clone_repo", { url, parent }),
+  clone: (url: string, parent: string, depth?: number) => invoke<string>("clone_repo", { url, parent, depth }),
   init: (path: string) => invoke<void>("init_repo", { path }),
   cancel: () => invoke<void>("cancel"),
   watch: (root: string) => invoke<void>("watch", { root }),

@@ -480,6 +480,7 @@ async fn clone_repo(
     app: AppHandle,
     url: String,
     parent: String,
+    depth: Option<u32>,
     running: State<'_, Running>,
 ) -> Res<String> {
     if url.starts_with('-') {
@@ -496,13 +497,12 @@ async fn clone_repo(
     if dest.exists() {
         return Err(format!("{} already exists", dest.display()));
     }
-    let args = [
-        "clone".into(),
-        "--progress".into(),
-        "--".into(),
-        url,
-        dest.to_string_lossy().into_owned(),
-    ];
+    let mut args = vec!["clone".into(), "--progress".into()];
+    // Shallow only: libgit2 can't fetch the missing objects of a partial (--filter) clone, so diffs would fail.
+    if let Some(d) = depth.filter(|d| *d > 0) {
+        args.extend(["--depth".into(), d.to_string()]);
+    }
+    args.extend(["--".into(), url, dest.to_string_lossy().into_owned()]);
     stream(&app, &running, Path::new(&parent), &args).await?;
     Ok(dest.to_string_lossy().into_owned())
 }
