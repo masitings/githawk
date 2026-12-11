@@ -236,9 +236,9 @@ pub fn diff(
     file: Option<&str>,
     ignore_whitespace: bool,
 ) -> Result<Vec<FileDiff>, Error> {
-    let repo = Repository::discover(path)?;
+    let repo = Repository::open(path).or_else(|_| Repository::discover(path))?;
     let diff = make_diff(&repo, target, file, ignore_whitespace)?;
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(diff.deltas().len());
     for (i, d) in diff.deltas().enumerate() {
         let new_path = d.new_file().path().or(d.old_file().path());
         let path = new_path
@@ -319,8 +319,15 @@ pub struct CommitInfo {
 
 /// `rev` is any revision git understands, such as a SHA or "HEAD".
 pub fn commit_info(path: &str, rev: &str) -> Result<CommitInfo, Error> {
-    let repo = Repository::discover(path)?;
-    let c = repo.revparse_single(rev)?.peel_to_commit()?;
+    let repo = Repository::open(path).or_else(|_| Repository::discover(path))?;
+    let c = match (rev.len() == 40)
+        .then(|| Oid::from_str(rev).ok())
+        .flatten()
+        .and_then(|oid| repo.find_commit(oid).ok())
+    {
+        Some(c) => c,
+        None => repo.revparse_single(rev)?.peel_to_commit()?,
+    };
     let a = c.author();
     Ok(CommitInfo {
         id: c.id().to_string(),

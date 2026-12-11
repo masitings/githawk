@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeftRight, Copy, LoaderCircle, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { api, date, short, type CommitInfo, type FileDiff, type Signature, type Target } from "@/lib/api";
+import { api, date, short, type CommitInfo, type FileDiff, type Row, type Signature, type Target } from "@/lib/api";
 import { WithMenu, type MenuItem } from "@/components/Menu";
 import { ago } from "@/components/StatusBar";
 import { avatarUrl } from "@/lib/avatars";
@@ -12,6 +12,7 @@ import { useT } from "@/lib/i18n";
 type Props = {
   root: string;
   id: string;
+  preview?: Row;
   open: { target: Target; path: string } | null;
   onOpen: (target: Target, path: string) => void;
   onSelect: (id: string) => void;
@@ -47,38 +48,102 @@ const initials = (name: string) =>
     .map((w) => w[0].toUpperCase())
     .join("");
 
-export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatars }: Props) {
+type CachedCommit = {
+  info?: CommitInfo;
+  files?: FileDiff[];
+};
+
+const COMMIT_CACHE_LIMIT = 100;
+const commitCache = new Map<string, CachedCommit>();
+
+function getCached(key: string): CachedCommit | undefined {
+  const entry = commitCache.get(key);
+  if (!entry) return undefined;
+  commitCache.delete(key);
+  commitCache.set(key, entry);
+  return entry;
+}
+
+function setCached(key: string, patch: Partial<CachedCommit>) {
+  const next = { ...commitCache.get(key), ...patch };
+  commitCache.delete(key);
+  commitCache.set(key, next);
+  if (commitCache.size > COMMIT_CACHE_LIMIT) {
+    const oldest = commitCache.keys().next().value;
+    if (oldest !== undefined) commitCache.delete(oldest);
+  }
+}
+
+export function CommitPanel({ root, id, preview, open, onOpen, onSelect, fileMenu, avatars }: Props) {
   const t = useT();
-  const [info, setInfo] = useState<CommitInfo | null>(null);
-  const [files, setFiles] = useState<FileDiff[]>([]);
+  const key = `${root}\0${id}`;
+  const cached = getCached(key);
+  const [info, setInfo] = useState<CommitInfo | null>(cached?.info ?? null);
+  const [files, setFiles] = useState<FileDiff[] | null>(cached?.files ?? null);
   const [sig, setSig] = useState<Signature | null>(null);
   const [explain, setExplain] = useState<string | null>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
-    setInfo(null);
-    setFiles([]);
+    const hit = getCached(key);
+    setInfo(hit?.info ?? null);
+    setFiles(hit?.files ?? null);
     setSig(null);
     setExplain(null);
     setPhotoFailed(false);
-    api.signature(root, id).then((s) => live && setSig(s)).catch(() => {});
-    api.commit(root, id).then((c) => live && setInfo(c)).catch((e) => toast.error(String(e)));
-    api.diff(root, { kind: "commit", id }).then((f) => live && setFiles(f)).catch((e) => toast.error(String(e)));
+    api
+      .signature(root, id)
+      .then((s) => {
+        if (live) setSig(s);
+      })
+      .catch(() => {});
+    if (!hit?.info) {
+      api
+        .commit(root, id)
+        .then((c) => {
+          setCached(key, { info: c });
+          if (live) setInfo(c);
+        })
+        .catch((e) => toast.error(String(e)));
+    }
+    if (!hit?.files) {
+      api
+        .diff(root, { kind: "commit", id })
+        .then((f) => {
+          setCached(key, { files: f });
+          if (live) setFiles(f);
+        })
+        .catch((e) => toast.error(String(e)));
+    }
     return () => {
       live = false;
     };
-  }, [root, id]);
+  }, [key, root, id]);
 
-  if (!info) return <p className="p-3 text-sm text-muted-foreground">{t("Loading…")}</p>;
-  const [summary, ...rest] = info.message.trim().split("\n");
+  const shown: CommitInfo | null =
+    info ??
+    (preview
+      ? {
+          id: preview.id,
+          parents: preview.parents,
+          author: preview.author,
+          email: preview.email,
+          time: preview.time,
+          committer: preview.author,
+          message: preview.summary,
+        }
+      : null);
+
+  if (!shown) return <p className="p-3 text-sm text-muted-foreground">{t("Loading…")}</p>;
+  const [summary, ...rest] = shown.message.trim().split("\n");
   const body = rest.join("\n").trim();
-  const photo = avatars && !photoFailed ? avatarUrl(info.email, avatars) : undefined;
+  const photo = avatars && !photoFailed ? avatarUrl(shown.email, avatars) : undefined;
   const signed = sig && signedMap(t)[sig.status];
   const parentLabel =
-    info.parents.length > 1
-      ? t("Merge of {count} parents", { count: info.parents.length })
-      : info.parents.length
+    shown.parents.length > 1
+      ? t("Merge of {count} parents", { count: shown.parents.length })
+      : shown.parents.length
         ? t("Commit")
         : t("Root commit");
 
@@ -87,16 +152,16 @@ export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatar
       <header className="flex h-7 shrink-0 items-center gap-1 border-b bg-panel pr-1.5 pl-3.5">
         <div
           className="min-w-0 flex-1 truncate text-[12.5px] font-semibold"
-          title={`${info.id}\n${parentLabel} · ${date(info.time)}`}
+          title={`${shown.id}\n${parentLabel} · ${date(shown.time)}`}
         >
-          {info.parents.length > 1 ? t("Merge") : t("Commit")} <span className="font-mono font-medium text-muted-foreground">{short(info.id)}</span>
+          {shown.parents.length > 1 ? t("Merge") : t("Commit")} <span className="font-mono font-medium text-muted-foreground">{short(shown.id)}</span>
         </div>
         <Button
           size="icon-xs"
           variant="ghost"
           aria-label={t("Copy commit SHA")}
           title={t("Copy SHA")}
-          onClick={() => navigator.clipboard.writeText(info.id).then(() => toast.success(t("SHA copied")))}
+          onClick={() => navigator.clipboard.writeText(shown.id).then(() => toast.success(t("SHA copied")))}
         >
           <Copy />
         </Button>
@@ -106,7 +171,7 @@ export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatar
           disabled={explain === ""}
           onClick={() => {
             setExplain("");
-            aiRun(root, { kind: "explain", id: info.id })
+            aiRun(root, { kind: "explain", id: shown.id })
               .then(setExplain)
               .catch((e) => {
                 setExplain(null);
@@ -136,14 +201,14 @@ export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatar
         )}
         <div className="flex items-center gap-2.5">
           <span className="inline-flex size-[30px] shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-primary bg-raised text-[11px] font-semibold">
-            {photo ? <img src={photo} alt="" className="size-full object-cover" onError={() => setPhotoFailed(true)} /> : initials(info.author)}
+            {photo ? <img src={photo} alt="" className="size-full object-cover" onError={() => setPhotoFailed(true)} /> : initials(shown.author)}
           </span>
           <div className="min-w-0 text-[12.5px]">
-            <div className="truncate font-semibold" title={info.email}>
-              {info.author}
+            <div className="truncate font-semibold" title={shown.email}>
+              {shown.author}
             </div>
             <div className="truncate text-dim">
-              {t("authored {time}", { time: ago(info.time) })}
+              {t("authored {time}", { time: ago(shown.time) })}
               {signed && (
                 <>
                   {" · "}
@@ -156,10 +221,10 @@ export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatar
           </div>
         </div>
         <dl className="grid grid-cols-[70px_minmax(0,1fr)] gap-y-1.5 text-xs">
-          <dt className="text-dim">{info.parents.length > 1 ? t("Parents") : t("Parent")}</dt>
+          <dt className="text-dim">{shown.parents.length > 1 ? t("Parents") : t("Parent")}</dt>
           <dd className="flex flex-wrap gap-2 font-mono">
-            {info.parents.length ? (
-              info.parents.map((p) => (
+            {shown.parents.length ? (
+              shown.parents.map((p) => (
                 <button key={p} className="text-[var(--lane-1)] underline-offset-2 hover:underline" onClick={() => onSelect(p)}>
                   {short(p)}
                 </button>
@@ -169,17 +234,21 @@ export function CommitPanel({ root, id, open, onOpen, onSelect, fileMenu, avatar
             )}
           </dd>
           <dt className="text-dim">{t("Email")}</dt>
-          <dd className="truncate">{info.email}</dd>
-          {info.committer !== info.author && (
+          <dd className="truncate">{shown.email}</dd>
+          {shown.committer !== shown.author && (
             <>
               <dt className="text-dim">{t("Committer")}</dt>
-              <dd className="truncate">{info.committer}</dd>
+              <dd className="truncate">{shown.committer}</dd>
             </>
           )}
         </dl>
       </div>
 
-      <FileList files={files} target={{ kind: "commit", id: info.id }} open={open} onOpen={onOpen} fileMenu={fileMenu} />
+      {files ? (
+        <FileList files={files} target={{ kind: "commit", id: shown.id }} open={open} onOpen={onOpen} fileMenu={fileMenu} />
+      ) : (
+        <p className="px-3.5 py-2.5 text-xs text-muted-foreground">{t("Loading…")}</p>
+      )}
     </div>
   );
 }

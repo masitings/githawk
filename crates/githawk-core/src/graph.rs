@@ -48,36 +48,19 @@ pub fn graph_filtered(
     hidden: &[String],
     solo: Option<&str>,
 ) -> Result<Vec<Row>, Error> {
-    let repo = Repository::discover(path)?;
+    let repo = Repository::open(path).or_else(|_| Repository::discover(path))?;
     let head_ref = repo.head().ok();
     let head = head_ref.as_ref().and_then(|h| h.target());
     let head_name = head_ref
         .as_ref()
         .filter(|h| h.is_branch())
         .and_then(|h| h.shorthand().map(str::to_owned));
-    let refs = ref_labels(&repo, head_name.as_deref())?;
 
     let mut walk = repo.revwalk()?;
     // Lane assignment relies on children always coming before parents.
     walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME)?;
-    let mut pushed = false;
-    for r in repo.references()? {
-        let r = r?;
-        if !(r.is_branch() || r.is_remote()) {
-            continue;
-        }
-        let (Some(name), Ok(c)) = (r.shorthand(), r.peel_to_commit()) else {
-            continue;
-        };
-        let wanted = match solo {
-            Some(s) => s == name,
-            None => !hidden.iter().any(|h| h == name),
-        };
-        if wanted {
-            walk.push(c.id())?;
-            pushed = true;
-        }
-    }
+    let (refs, mut pushed) =
+        collect_refs_and_push(&repo, head_name.as_deref(), hidden, solo, &mut walk)?;
     let head_hidden = head_name.as_ref().is_some_and(|n| hidden.contains(n));
     if let (Some(h), None, false) = (head, solo, head_hidden) {
         walk.push(h)?;
@@ -91,6 +74,7 @@ pub fn graph_filtered(
     let mut colors: Vec<u16> = Vec::new();
     let mut next_color = 0u16;
     let mut pending: Vec<(u16, usize)> = Vec::new();
+    let mut from_node: Vec<usize> = Vec::new();
     let mut rows: Vec<Row> = Vec::new();
 
     for oid in walk {
@@ -121,7 +105,8 @@ pub fn graph_filtered(
 
         let parents: Vec<Oid> = commit.parent_ids().collect();
         lanes[col] = parents.first().copied();
-        let mut from_node = vec![col];
+        from_node.clear();
+        from_node.push(col);
         for &p in parents.iter().skip(1) {
             match lanes.iter().position(|l| *l == Some(p)) {
                 Some(k) => pending.push((col as u16, k)),
@@ -173,8 +158,15 @@ fn alloc(lanes: &mut Vec<Option<Oid>>, colors: &mut Vec<u16>, next: &mut u16) ->
     i
 }
 
-fn ref_labels(repo: &Repository, head: Option<&str>) -> Result<HashMap<Oid, Vec<RefLabel>>, Error> {
+fn collect_refs_and_push(
+    repo: &Repository,
+    head: Option<&str>,
+    hidden: &[String],
+    solo: Option<&str>,
+    walk: &mut git2::Revwalk<'_>,
+) -> Result<(HashMap<Oid, Vec<RefLabel>>, bool), Error> {
     let mut map: HashMap<Oid, Vec<RefLabel>> = HashMap::new();
+    let mut pushed = false;
     for r in repo.references()? {
         let r = r?;
         let kind = if r.is_branch() {
@@ -189,10 +181,21 @@ fn ref_labels(repo: &Repository, head: Option<&str>) -> Result<HashMap<Oid, Vec<
         let (Some(name), Ok(c)) = (r.shorthand(), r.peel_to_commit()) else {
             continue;
         };
+        let oid = c.id();
+        if kind != "tag" {
+            let wanted = match solo {
+                Some(s) => s == name,
+                None => !hidden.iter().any(|h| h == name),
+            };
+            if wanted {
+                walk.push(oid)?;
+                pushed = true;
+            }
+        }
         if kind == "remote" && name.ends_with("/HEAD") {
             continue;
         }
-        map.entry(c.id()).or_default().push(RefLabel {
+        map.entry(oid).or_default().push(RefLabel {
             name: name.to_owned(),
             kind,
             head: kind == "local" && Some(name) == head,
@@ -201,7 +204,7 @@ fn ref_labels(repo: &Repository, head: Option<&str>) -> Result<HashMap<Oid, Vec<
     for labels in map.values_mut() {
         labels.sort_by_key(|l| (!l.head, l.kind != "local", l.kind == "tag"));
     }
-    Ok(map)
+    Ok((map, pushed))
 }
 
 #[cfg(test)]

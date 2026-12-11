@@ -110,6 +110,13 @@ export default function App() {
   }, []);
 
   async function openPath(path: string): Promise<string | null> {
+    const open = tabs.find((t) => t.root === path);
+    if (open) {
+      setRecents((r) => [open, ...r.filter((x) => x.root !== open.root)].slice(0, 15));
+      setActive(open.root);
+      setSettingsOpen(false);
+      return open.root;
+    }
     try {
       const o = await api.open(path);
       setOpened((m) => ({ ...m, [o.root]: o }));
@@ -248,23 +255,36 @@ export default function App() {
           </Button>
         </nav>
 
-        {tabs.map((tab) => (
-          <div key={tab.root} className={active === tab.root && !settingsOpen ? "flex min-h-0 flex-1" : "hidden"}>
-            <RepoView
-              root={tab.root}
-              initial={opened[tab.root]}
-              progress={progress}
-              active={active === tab.root}
-              goto={goto?.root === tab.root ? goto : undefined}
-              onOpenRepo={openPath}
-              onOpenSettings={() => setSettingsOpen(true)}
-            />
-          </div>
-        ))}
+        <div className="relative flex min-h-0 flex-1">
+          {tabs.map((tab) => {
+            const shown = active === tab.root && !settingsOpen;
+            return (
+              <div
+                key={tab.root}
+                aria-hidden={!shown}
+                inert={!shown || undefined}
+                className={shown ? "flex min-h-0 min-w-0 flex-1" : "invisible pointer-events-none absolute inset-0 flex min-h-0 min-w-0"}
+              >
+                <RepoView
+                  root={tab.root}
+                  initial={opened[tab.root]}
+                  progress={progress}
+                  active={active === tab.root}
+                  goto={goto?.root === tab.root ? goto : undefined}
+                  onOpenRepo={openPath}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                />
+              </div>
+            );
+          })}
 
-        {settingsPage && <SettingsView key={settingsPage} initial={settingsPage} onClose={() => setSettingsOpen(false)} />}
+          {settingsPage && (
+            <div className="absolute inset-0 z-10 flex min-h-0 min-w-0 bg-background">
+              <SettingsView key={settingsPage} initial={settingsPage} onClose={() => setSettingsOpen(false)} />
+            </div>
+          )}
 
-        {active === null && !settingsOpen && (
+          {active === null && !settingsOpen && (
           <main className="flex flex-1 justify-center overflow-auto px-6 py-12">
             <div className="flex w-full max-w-[1080px] flex-col gap-7">
               <div>
@@ -318,7 +338,8 @@ export default function App() {
               </div>
             </div>
           </main>
-        )}
+          )}
+        </div>
       </div>
       <CloneDialog open={cloneOpen} onOpenChange={setCloneOpen} onClone={cloneFrom} />
       {prefs.pet.enabled && prefs.pet.id && <Pet onSettings={() => setSettingsOpen(true, "pet")} />}
