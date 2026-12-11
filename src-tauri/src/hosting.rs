@@ -1153,7 +1153,7 @@ pub async fn github_device_start() -> Res<DeviceCode> {
         client()
             .post("https://github.com/login/device/code")
             .header("Accept", "application/json")
-            .form(&[("client_id", id), ("scope", "repo write:public_key")])
+            .form(&[("client_id", id), ("scope", "repo write:public_key write:ssh_signing_key")])
             .send()
             .and_then(|r| r.error_for_status())
             .and_then(|r| r.json())
