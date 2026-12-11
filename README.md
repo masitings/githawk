@@ -26,8 +26,8 @@
 
 ## Features
 
-- **Graph:** drag a branch onto another to merge, rebase or open a pull request; hide, solo and search branches; CI status on branches.
-- **Staging:** stage files, hunks or single lines in a unified or split diff with word-level highlights; amend and sign commits.
+- **Graph:** drag a branch onto another to merge, rebase or open a pull request; hide, solo and search branches; find commits that add or remove a piece of code; CI status on branches.
+- **Staging:** stage files, hunks or single lines in a unified or split diff with word-level highlights; amend and sign commits, and fixup commits that squash into an earlier one.
 - **Branching:** interactive rebase, cherry-pick, revert, compare any two commits or branches, visual bisect, Gitflow, and a three-panel conflict editor.
 - **Remotes:** GitHub, GitLab, Bitbucket and Azure DevOps (cloud and self-hosted). Clone, push, pull, and review and merge pull requests in the app.
 - **Power tools:** command palette (⌘K), reflog, stash, tags, worktrees, submodules, LFS, a built-in terminal and side-by-side coding agent sessions.

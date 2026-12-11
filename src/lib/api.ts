@@ -100,6 +100,8 @@ export type Op =
   | { op: "unstage"; paths: string[] }
   | { op: "discard"; tracked: string[]; untracked: string[] }
   | { op: "commit"; summary: string; description: string; amend: boolean; sign: boolean }
+  | { op: "fixup"; id: string; squash?: boolean; base?: string | null }
+  | { op: "autosquash"; base: string | null }
   | { op: "cherry-pick"; ids: string[] }
   | { op: "revert"; ids: string[] }
   | { op: "bisect"; term: BisectTerm; id: string; start?: boolean }
@@ -152,6 +154,7 @@ export const api = {
   page: (root: string, skip: number, limit: number) => invoke<Row[]>("graph_page", { root, skip, limit }),
   findRow: (root: string, id: string) => invoke<number | null>("find_row", { root, id }),
   search: (root: string, query: string) => invoke<number[]>("search", { root, query }),
+  searchCode: (root: string, text: string) => invoke<number[]>("search_code", { root, text }),
   status: (root: string) => invoke<Status>("status", { root }),
   refs: (root: string) => invoke<Refs>("refs", { root }),
   diff: (root: string, target: Target, file?: string, ignoreWhitespace = false) =>

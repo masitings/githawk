@@ -141,6 +141,19 @@ pub enum Op {
         #[serde(default)]
         sign: bool,
     },
+    /// Commits the staged changes as `fixup! <id>`; `squash` folds it in right away by rebasing onto `base` (None means from the root).
+    Fixup {
+        id: String,
+        #[serde(default)]
+        squash: bool,
+        #[serde(default)]
+        base: Option<String>,
+    },
+    /// Folds every `fixup!`/`squash!` commit after `base` into its target.
+    Autosquash {
+        #[serde(default)]
+        base: Option<String>,
+    },
     /// Oldest first.
     CherryPick {
         ids: Vec<String>,
@@ -239,6 +252,8 @@ impl Op {
                 ..
             } => format!("Amend: {summary}"),
             Op::Commit { summary, .. } => format!("Commit: {summary}"),
+            Op::Fixup { id, .. } => format!("Fixup {}", short(id)),
+            Op::Autosquash { .. } => "Squash fixup commits".into(),
             Op::CherryPick { ids } => format!("Cherry-pick {} commit(s)", ids.len()),
             Op::Revert { ids } => format!("Revert {} commit(s)", ids.len()),
             Op::Reset { id, .. } => format!("Reset to {}", short(id)),
@@ -413,6 +428,14 @@ impl Op {
                 }
                 v
             }
+            Op::Fixup { id, squash, base } => {
+                let mut cmds = vec![a(&["commit", "--fixup", arg(id)?])];
+                if *squash {
+                    cmds.push(autosquash(base.as_deref())?);
+                }
+                return Ok(cmds);
+            }
+            Op::Autosquash { base } => autosquash(base.as_deref())?,
             Op::CherryPick { ids } => with_args(a(&["cherry-pick"]), ids)?,
             Op::Revert { ids } => with_args(a(&["revert", "--no-edit"]), ids)?,
             Op::Bisect { term, id, start } => {
@@ -536,6 +559,18 @@ fn arg(s: &str) -> Result<&str, String> {
     } else {
         Ok(s)
     }
+}
+
+/// Relies on `GIT_SEQUENCE_EDITOR=true` from `git()` to accept the reordered todo list unchanged.
+fn autosquash(base: Option<&str>) -> Result<Vec<String>, String> {
+    let mut v: Vec<String> = ["rebase", "-i", "--autosquash", "--autostash"]
+        .map(String::from)
+        .into();
+    v.push(match base {
+        Some(b) => arg(b)?.to_owned(),
+        None => "--root".into(),
+    });
+    Ok(v)
 }
 
 fn sequencer(state: &str) -> Result<&'static str, String> {
@@ -954,6 +989,48 @@ mod tests {
         let st = crate::repo::status(root).unwrap();
         assert_eq!((st.state, st.branch.as_deref()), ("clean", Some("main")));
         assert!(st.bisect.is_none());
+    }
+
+    #[test]
+    fn fixup_squashes_into_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        let git = |args: &[&str]| run(p, args, None).unwrap();
+        let op = |json: &str| {
+            let op: Op = serde_json::from_str(json).unwrap();
+            for c in op.commands().unwrap() {
+                let args: Vec<&str> = c.iter().map(String::as_str).collect();
+                run(p, &args, None).unwrap_or_else(|e| panic!("{json}: {e}"));
+            }
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["config", "user.email", "t@t"]);
+        git(&["config", "user.name", "t"]);
+        for name in ["a", "b", "c"] {
+            std::fs::write(p.join(name), name).unwrap();
+            git(&["add", name]);
+            git(&["commit", "-qm", name]);
+        }
+        let root = git(&["rev-list", "--max-parents=0", "HEAD"])
+            .trim()
+            .to_owned();
+        let b = git(&["rev-parse", "HEAD~"]).trim().to_owned();
+        std::fs::write(p.join("b"), "b2").unwrap();
+        git(&["add", "b"]);
+        op(&format!(r#"{{"op":"fixup","id":"{b}"}}"#));
+        std::fs::write(p.join("a"), "a2").unwrap();
+        git(&["add", "a"]);
+        op(&format!(r#"{{"op":"fixup","id":"{root}","squash":true}}"#));
+        assert_eq!(git(&["log", "--format=%s"]), "c\nb\na\n");
+        assert_eq!(git(&["show", "HEAD~:b"]), "b2");
+        assert_eq!(git(&["show", "HEAD~2:a"]), "a2");
+
+        std::fs::write(p.join("c"), "c2").unwrap();
+        git(&["commit", "-qam", "x"]);
+        git(&["commit", "-q", "--allow-empty", "--fixup", "HEAD~"]);
+        let base = git(&["rev-parse", "HEAD~3"]).trim().to_owned();
+        op(&format!(r#"{{"op":"autosquash","base":"{base}"}}"#));
+        assert_eq!(git(&["log", "--format=%s"]), "x\nc\nb\na\n");
     }
 
     #[test]

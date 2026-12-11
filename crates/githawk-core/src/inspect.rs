@@ -337,6 +337,20 @@ pub fn last_fetch(root: &str) -> Option<i64> {
     )
 }
 
+/// Commits on any ref that add or remove `text`, newest first (`git log -S`).
+pub fn pickaxe(root: &str, text: &str) -> Result<Vec<String>, String> {
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
+    let s = format!("-S{text}");
+    let out = run(
+        Path::new(root),
+        &["log", "--all", "--format=%H", "-n", "1000", &s],
+        None,
+    )?;
+    Ok(out.lines().map(str::to_owned).collect())
+}
+
 /// How many commits `a` has that `b` doesn't (ahead), and the reverse (behind).
 pub fn ahead_behind(root: &str, a: &str, b: &str) -> Result<(usize, usize), String> {
     let repo = Repository::open(root).map_err(e)?;
@@ -425,6 +439,32 @@ mod tests {
             !marker.exists(),
             "a program from the repository's config ran"
         );
+    }
+
+    #[test]
+    fn pickaxe_finds_commits_touching_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        let git = |args: &[&str]| run(p, args, None).unwrap();
+        git(&["init", "-q", "-b", "main"]);
+        git(&["config", "user.email", "t@t"]);
+        git(&["config", "user.name", "t"]);
+        for text in ["a\n", "a\nneedle\n", "a\nneedle\nb\n", "a\nb\n"] {
+            std::fs::write(p.join("f"), text).unwrap();
+            git(&["add", "f"]);
+            git(&["commit", "-qm", "c"]);
+        }
+        let ids: Vec<String> = git(&["log", "--format=%H"])
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        let root = p.to_str().unwrap();
+        assert_eq!(
+            pickaxe(root, "needle").unwrap(),
+            [ids[0].clone(), ids[2].clone()]
+        );
+        assert_eq!(pickaxe(root, "--all").unwrap(), Vec::<String>::new());
+        assert!(pickaxe(root, "").unwrap().is_empty());
     }
 
     #[test]

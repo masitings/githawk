@@ -132,6 +132,25 @@ fn search(root: String, query: String, graphs: State<'_, Graphs>) -> Vec<usize> 
 }
 
 #[tauri::command]
+async fn search_code(root: String, text: String, graphs: State<'_, Graphs>) -> Res<Vec<usize>> {
+    let r = root.clone();
+    let ids = blocking(move || inspect::pickaxe(&r, &text)).await?;
+    let graphs = graphs.0.lock().unwrap();
+    let Some(rows) = graphs.get(&root) else {
+        return Ok(Vec::new());
+    };
+    let index: HashMap<&str, usize> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (r.id.as_str(), i))
+        .collect();
+    Ok(ids
+        .iter()
+        .filter_map(|id| index.get(id.as_str()).copied())
+        .collect())
+}
+
+#[tauri::command]
 async fn status(root: String) -> Res<Status> {
     blocking(move || repo::status(&root).map_err(err)).await
 }
@@ -614,6 +633,7 @@ pub fn run() {
             graph_page,
             find_row,
             search,
+            search_code,
             status,
             refs,
             diff,

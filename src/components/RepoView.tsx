@@ -9,6 +9,7 @@ import {
   Bot,
   ArchiveRestore,
   ChevronDown,
+  Code,
   GitBranch,
   GitMerge,
   GitPullRequestArrow,
@@ -149,6 +150,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
   const [jump, setJump] = useState<{ index: number; n: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [codeSearch, setCodeSearch] = useState(false);
   const [rebaseBase, setRebaseBase] = useState<{ base: string | null } | null>(null);
   const [terminal, setTerminal] = useState(false);
   const [agentsOpened, setAgentsOpened] = useState(false);
@@ -618,6 +620,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
   }
 
   const bisecting = status?.state === "bisect";
+  const staged = status?.files.some((f) => f.staged) ?? false;
   const bisectMarks = useMemo(() => {
     const m: Record<string, BisectTerm> = {};
     const b = status?.bisect;
@@ -682,7 +685,17 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
           "-",
           { label: t("Cherry-pick commit"), onSelect: () => run({ op: "cherry-pick", ids: [row.id] }, t("Cherry-picked")) },
           { label: t("Revert commit"), onSelect: () => run({ op: "revert", ids: [row.id] }, t("Reverted")) },
+          ...(staged
+            ? [
+                { label: t("Fixup staged changes into this commit"), onSelect: () => run({ op: "fixup", id: row.id }, t("Fixup commit created")) },
+                {
+                  label: t("Fixup staged changes and squash now"),
+                  onSelect: () => run({ op: "fixup", id: row.id, squash: true, base: row.parents[0] ?? null }, t("Squashed into commit")),
+                },
+              ]
+            : []),
           { label: t("Interactive rebase from here…"), onSelect: () => setRebaseBase({ base: row.parents[0] ?? null }) },
+          { label: t("Squash fixup commits from here"), onSelect: () => run({ op: "autosquash", base: row.parents[0] ?? null }, t("Fixups squashed")) },
           "-",
           { label: bisecting ? t("Bisect: mark as bad") : t("Start bisect: mark as bad"), onSelect: () => bisect("bad", row.id) },
           { label: bisecting ? t("Bisect: mark as good") : t("Start bisect: mark as good"), onSelect: () => bisect("good", row.id) },
@@ -1043,9 +1056,18 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
     const q = query.trim();
     if (!q) return;
     const s = search.current;
-    if (s.q !== q) {
-      s.q = q;
-      s.hits = await api.search(root, q);
+    const key = `${codeSearch ? "code" : "msg"}:${q}`;
+    if (s.q !== key) {
+      s.q = key;
+      s.hits = codeSearch
+        ? await toast
+            .promise(api.searchCode(root, q), { loading: t("Searching code changes…") })
+            .unwrap()
+            .catch((e) => {
+              toast.error(String(e));
+              return [];
+            })
+        : await api.search(root, q);
       s.pos = -1;
     }
     if (!s.hits.length) return toast(t("No matching commits"));
@@ -1274,12 +1296,24 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchRef}
-            aria-label={t("Search commits by message, author or SHA")}
-            placeholder={t("Search commits")}
+            aria-label={codeSearch ? t("Search commits that add or remove this text") : t("Search commits by message, author or SHA")}
+            placeholder={codeSearch ? t("Search code changes") : t("Search commits")}
             value={query}
             onChange={(e) => setQuery(e.currentTarget.value)}
-            className="h-8 w-64 rounded-lg bg-panel-2 pl-8"
+            className="h-8 w-64 rounded-lg bg-panel-2 pr-9 pl-8"
           />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t("Search code changes")}
+            title={t("Search commits that add or remove this text")}
+            aria-pressed={codeSearch}
+            onClick={() => setCodeSearch(!codeSearch)}
+            className="absolute top-1/2 right-1 min-w-0! -translate-y-1/2 text-muted-foreground aria-pressed:text-primary"
+          >
+            <Code />
+          </Button>
         </form>
       </div>
 
