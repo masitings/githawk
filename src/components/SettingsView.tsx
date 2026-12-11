@@ -825,12 +825,34 @@ function TokenRow({ provider, azureOrg, text }: { provider: Keyed; azureOrg: str
   const t = useT();
   const [has, setHas] = useState(false);
   const [token, setToken] = useState("");
+  const [code, setCode] = useState<string | null>(null);
+  const [canSignIn, setCanSignIn] = useState(false);
   const acct = account(provider.id);
   const name = provider.id.startsWith("ai-") ? t(provider.name) : provider.name;
 
   useEffect(() => {
     api.hasToken(acct).then(setHas).catch(() => setHas(false));
   }, [acct]);
+
+  useEffect(() => {
+    if (provider.id === "github") api.githubSignInAvailable().then(setCanSignIn).catch(() => {});
+  }, [provider.id]);
+
+  async function signIn() {
+    try {
+      const d = await api.githubDeviceStart();
+      setCode(d.user_code);
+      await navigator.clipboard.writeText(d.user_code).catch(() => {});
+      await openUrl(d.verification_uri);
+      await api.githubDevicePoll(acct, d.device_code, d.interval);
+      setHas(true);
+      toast.success(t("{name} saved", { name }));
+    } catch (e) {
+      toast.error(String(e));
+    } finally {
+      setCode(null);
+    }
+  }
 
   async function save() {
     const value = provider.id === "azure" ? `${azureOrg.trim()}\n${token.trim()}` : token.trim();
@@ -865,8 +887,17 @@ function TokenRow({ provider, azureOrg, text }: { provider: Keyed; azureOrg: str
           >
             {t("Disconnect")}
           </Button>
+        ) : code ? (
+          <span className="text-xs text-dim">
+            {t("Enter {code} in the browser (copied)", { code })}
+          </span>
         ) : (
           <>
+            {canSignIn && (
+              <Button size="sm" onClick={signIn}>
+                {t("Sign in with GitHub")}
+              </Button>
+            )}
             <Input
               type="password"
               autoComplete="off"

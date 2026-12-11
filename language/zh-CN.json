@@ -899,5 +899,7 @@
   "🚇 Infrastructure": "🚇 基础设施",
   "🚧 Maintenance": "🚧 维护",
   "🛡️ Security": "🛡️ 安全",
-  "🤔 Ideas": "🤔 想法"
+  "🤔 Ideas": "🤔 想法",
+  "Sign in with GitHub": "使用 GitHub 登录",
+  "Enter {code} in the browser (copied)": "在浏览器中输入 {code}（已复制）"
 }

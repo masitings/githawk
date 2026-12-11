@@ -1131,6 +1131,71 @@ pub async fn hosting_save_token(account: String, token: String) -> Res<()> {
     .await
 }
 
+const GITHUB_CLIENT_ID: Option<&str> = option_env!("GITHAWK_GITHUB_CLIENT_ID");
+
+#[derive(Deserialize, Serialize)]
+pub struct DeviceCode {
+    device_code: String,
+    user_code: String,
+    verification_uri: String,
+    interval: u64,
+}
+
+#[tauri::command]
+pub fn github_sign_in_available() -> bool {
+    GITHUB_CLIENT_ID.is_some()
+}
+
+#[tauri::command]
+pub async fn github_device_start() -> Res<DeviceCode> {
+    blocking(|| {
+        let id = GITHUB_CLIENT_ID.ok_or("GitHub sign-in isn't set up in this build")?;
+        client()
+            .post("https://github.com/login/device/code")
+            .header("Accept", "application/json")
+            .form(&[("client_id", id), ("scope", "repo write:public_key")])
+            .send()
+            .and_then(|r| r.error_for_status())
+            .and_then(|r| r.json())
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Polls until the user approves the code in the browser, then saves the token under `account`.
+#[tauri::command]
+pub async fn github_device_poll(account: String, device_code: String, interval: u64) -> Res<()> {
+    blocking(move || {
+        let id = GITHUB_CLIENT_ID.ok_or("GitHub sign-in isn't set up in this build")?;
+        let mut wait = interval.max(5);
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(wait));
+            let v: Value = client()
+                .post("https://github.com/login/oauth/access_token")
+                .header("Accept", "application/json")
+                .form(&[
+                    ("client_id", id),
+                    ("device_code", &device_code),
+                    ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+                ])
+                .send()
+                .and_then(|r| r.json())
+                .map_err(|e| e.to_string())?;
+            if let Some(token) = v["access_token"].as_str() {
+                return entry(&account)?.set_password(token).map_err(|e| e.to_string());
+            }
+            match v["error"].as_str() {
+                Some("authorization_pending") => {}
+                Some("slow_down") => wait = v["interval"].as_u64().unwrap_or(wait + 5),
+                Some("expired_token") => return Err("The sign-in code expired. Try again.".into()),
+                Some("access_denied") => return Err("Sign-in was cancelled".into()),
+                _ => return Err(v["error_description"].as_str().unwrap_or("GitHub sign-in failed").to_owned()),
+            }
+        }
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn hosting_delete_token(account: String) -> Res<()> {
     blocking(move || match entry(&account)?.delete_credential() {

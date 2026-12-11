@@ -899,5 +899,7 @@
   "🚇 Infrastructure": "🚇 インフラ",
   "🚧 Maintenance": "🚧 メンテナンス",
   "🛡️ Security": "🛡️ セキュリティ",
-  "🤔 Ideas": "🤔 アイデア"
+  "🤔 Ideas": "🤔 アイデア",
+  "Sign in with GitHub": "GitHub でサインイン",
+  "Enter {code} in the browser (copied)": "ブラウザで {code} を入力してください（コピー済み）"
 }
