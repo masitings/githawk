@@ -18,7 +18,7 @@ use githawk_core::ops::{self, Op};
 use githawk_core::patch::{self, Mode};
 use githawk_core::repo::{self, CommitInfo, FileDiff, Refs, Status, Target};
 use githawk_core::{inspect, oplog, rebase};
-use notify::{RecursiveMode, Watcher};
+use notify::{EventKind, RecursiveMode, Watcher};
 use serde::Serialize;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -483,6 +483,31 @@ struct Changed {
     refs: bool,
 }
 
+fn is_change_event(kind: &EventKind) -> bool {
+    // Linux inotify emits Access (open/close-read) events when libgit2 reads .git,
+    // which would otherwise re-trigger repo-changed in an infinite refresh loop.
+    matches!(
+        kind,
+        EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
+    )
+}
+
+fn classify_event(event: &notify::Event, classify: impl Fn(&Path) -> Option<bool>) -> Option<bool> {
+    if event.need_rescan() {
+        return Some(true);
+    }
+    if !is_change_event(&event.kind) {
+        return None;
+    }
+    let mut hit = None::<bool>;
+    for p in &event.paths {
+        if let Some(r) = classify(p) {
+            hit = Some(hit.unwrap_or(false) | r);
+        }
+    }
+    hit
+}
+
 #[tauri::command]
 fn watch(app: AppHandle, root: String, watchers: State<'_, Watchers>) -> Res<()> {
     let (tx, rx) = mpsc::channel();
@@ -520,10 +545,8 @@ fn watch(app: AppHandle, root: String, watchers: State<'_, Watchers>) -> Res<()>
             for e in events {
                 match e {
                     Ok(e) => {
-                        for p in &e.paths {
-                            if let Some(r) = classify(p) {
-                                hit = Some(hit.unwrap_or(false) | r);
-                            }
+                        if let Some(r) = classify_event(&e, classify) {
+                            hit = Some(hit.unwrap_or(false) | r);
                         }
                     }
                     Err(e) => {
@@ -642,4 +665,40 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{classify_event, is_change_event};
+    use notify::event::{
+        AccessKind, AccessMode, CreateKind, DataChange, Flag, ModifyKind, RemoveKind,
+    };
+    use notify::{Event, EventKind};
+
+    #[test]
+    fn ignores_read_access_events() {
+        assert!(!is_change_event(&EventKind::Access(AccessKind::Open(
+            AccessMode::Any
+        ))));
+        assert!(!is_change_event(&EventKind::Access(AccessKind::Close(
+            AccessMode::Read
+        ))));
+        assert!(!is_change_event(&EventKind::Other));
+        assert!(!is_change_event(&EventKind::Any));
+
+        assert!(is_change_event(&EventKind::Create(CreateKind::File)));
+        assert!(is_change_event(&EventKind::Modify(ModifyKind::Data(
+            DataChange::Content
+        ))));
+        assert!(is_change_event(&EventKind::Remove(RemoveKind::File)));
+    }
+
+    #[test]
+    fn rescan_events_trigger_full_refresh() {
+        let rescan = Event::new(EventKind::Other).set_flag(Flag::Rescan);
+        assert_eq!(classify_event(&rescan, |_| None), Some(true));
+
+        let access = Event::new(EventKind::Access(AccessKind::Open(AccessMode::Any)));
+        assert_eq!(classify_event(&access, |_| Some(true)), None);
+    }
 }
