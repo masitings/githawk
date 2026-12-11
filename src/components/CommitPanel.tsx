@@ -152,7 +152,7 @@ export function CommitPanel({ root, id, preview, open, onOpen, onSelect, fileMen
       <header className="flex h-7 shrink-0 items-center gap-1 border-b bg-panel pr-1.5 pl-3.5">
         <div
           className="min-w-0 flex-1 truncate text-[12.5px] font-semibold"
-          title={`${shown.id}\n${parentLabel} · ${date(shown.time)}`}
+          title={info ? `${shown.id}\n${parentLabel} · ${date(info.time)}` : `${shown.id}\n${parentLabel}`}
         >
           {shown.parents.length > 1 ? t("Merge") : t("Commit")} <span className="font-mono font-medium text-muted-foreground">{short(shown.id)}</span>
         </div>
@@ -207,17 +207,17 @@ export function CommitPanel({ root, id, preview, open, onOpen, onSelect, fileMen
             <div className="truncate font-semibold" title={shown.email}>
               {shown.author}
             </div>
-            <div className="truncate text-dim">
-              {t("authored {time}", { time: ago(shown.time) })}
-              {signed && (
-                <>
-                  {" · "}
+            {(info || signed) && (
+              <div className="truncate text-dim">
+                {info && t("authored {time}", { time: ago(info.time) })}
+                {info && signed && " · "}
+                {signed && (
                   <span className={signed[1]} title={sig?.signer || undefined}>
                     {signed[0]}
                   </span>
-                </>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
         <dl className="grid grid-cols-[70px_minmax(0,1fr)] gap-y-1.5 text-xs">
