@@ -109,6 +109,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
   const settings = useSettings();
   const t = useT();
   const [view, setView] = useState<View>(() => loadView(root));
+  const hiddenSet = useMemo(() => new Set(view.hidden), [view.hidden]);
   const viewRef = useRef(view);
   viewRef.current = view;
   const [opened, setOpened] = useState<Opened | null>(view.hidden.length || view.solo ? null : (initial ?? null));
@@ -138,8 +139,10 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
   }, [sidebar]);
   const [oplog, setOplog] = useState<OpLog | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedRow, setSelectedRow] = useState<Row | null>(null);
   const [compare, setCompare] = useState<{ from: string; to: string } | null>(null);
   const [marked, setMarked] = useState<Map<string, number>>(new Map());
+  const markedSet = useMemo(() => new Set(marked.keys()), [marked]);
   const anchor = useRef<number | null>(null);
   const [center, setCenter] = useState<Center>({ kind: "graph" });
   const [jump, setJump] = useState<{ index: number; n: number } | null>(null);
@@ -376,12 +379,13 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goto?.n]);
 
-  async function onGraphSelect(id: string, index: number, mods: { range: boolean; toggle: boolean }) {
-    setCenter({ kind: "graph" });
-    setCompare(null);
+  async function onGraphSelect(id: string, index: number, mods: { range: boolean; toggle: boolean }, row?: Row) {
+    setCenter((c) => (c.kind === "graph" ? c : { kind: "graph" }));
+    setCompare((c) => (c ? null : c));
+    setSelectedRow(row ?? null);
     if (id === "wip" || index < 0) {
       setSelected(id);
-      setMarked(new Map());
+      setMarked((m) => (m.size ? new Map() : m));
       return;
     }
     if (mods.toggle) {
@@ -403,7 +407,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
     }
     anchor.current = index;
     setSelected(id);
-    setMarked(new Map());
+    setMarked((m) => (m.size ? new Map() : m));
   }
 
   async function push(branch = current) {
@@ -1345,7 +1349,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
           refs={refs}
           extras={extras}
           prs={prs}
-          hidden={new Set(view.hidden)}
+          hidden={hiddenSet}
           solo={view.solo}
           onToggleHidden={(name) =>
             setFilter({ ...view, hidden: view.hidden.includes(name) ? view.hidden.filter((h) => h !== name) : [...view.hidden, name] })
@@ -1365,52 +1369,68 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
           checks={checks}
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex min-h-0 flex-1">
+          <div className="relative flex min-h-0 flex-1">
             {center.kind === "diff" && (
-              <DiffView
-                root={root}
-                target={center.target}
-                path={center.path}
-                version={center.target.kind === "staged" || center.target.kind === "unstaged" ? statusVersion : 0}
-                onClose={() => setCenter({ kind: "graph" })}
-                onFile={(tab) => setCenter({ kind: "file", path: center.path, tab })}
-              />
+              <div className="absolute inset-0 z-10 flex min-h-0 min-w-0 bg-background">
+                <DiffView
+                  root={root}
+                  target={center.target}
+                  path={center.path}
+                  version={center.target.kind === "staged" || center.target.kind === "unstaged" ? statusVersion : 0}
+                  onClose={() => setCenter({ kind: "graph" })}
+                  onFile={(tab) => setCenter({ kind: "file", path: center.path, tab })}
+                />
+              </div>
             )}
-            {center.kind === "conflict" && <ConflictView root={root} path={center.path} onClose={() => setCenter({ kind: "graph" })} />}
+            {center.kind === "conflict" && (
+              <div className="absolute inset-0 z-10 flex min-h-0 min-w-0 bg-background">
+                <ConflictView root={root} path={center.path} onClose={() => setCenter({ kind: "graph" })} />
+              </div>
+            )}
             {center.kind === "file" && (
-              <FileView
-                root={root}
-                avatars={settings.ui.avatars ? (avatars ?? {}) : null}
-                path={center.path}
-                tab={center.tab}
-                onTab={(tab) => setCenter({ ...center, tab })}
-                onSelectCommit={select}
-                onClose={() => setCenter({ kind: "graph" })}
-              />
+              <div className="absolute inset-0 z-10 flex min-h-0 min-w-0 bg-background">
+                <FileView
+                  root={root}
+                  avatars={settings.ui.avatars ? (avatars ?? {}) : null}
+                  path={center.path}
+                  tab={center.tab}
+                  onTab={(tab) => setCenter({ ...center, tab })}
+                  onSelectCommit={select}
+                  onClose={() => setCenter({ kind: "graph" })}
+                />
+              </div>
             )}
             {center.kind === "pr" && originUrl && (
-              <PrView
-                account={hostAccount}
-                url={originUrl}
-                pr={center.pr}
-                onCheckout={() => run({ op: "checkout", name: center.pr.head })}
-                onMerged={() => {
-                  setCenter({ kind: "graph" });
-                  loadPrs();
-                  actions.fetch();
-                }}
-                onClose={() => setCenter({ kind: "graph" })}
-              />
+              <div className="absolute inset-0 z-10 flex min-h-0 min-w-0 bg-background">
+                <PrView
+                  account={hostAccount}
+                  url={originUrl}
+                  pr={center.pr}
+                  onCheckout={() => run({ op: "checkout", name: center.pr.head })}
+                  onMerged={() => {
+                    setCenter({ kind: "graph" });
+                    loadPrs();
+                    actions.fetch();
+                  }}
+                  onClose={() => setCenter({ kind: "graph" })}
+                />
+              </div>
             )}
             {center.kind === "reflog" && (
-              <ReflogView root={root} version={version} menu={reflogMenu} onSelectCommit={(id) => { setSelected(id); setMarked(new Map()); }} onClose={() => setCenter({ kind: "graph" })} />
+              <div className="absolute inset-0 z-10 flex min-h-0 min-w-0 bg-background">
+                <ReflogView root={root} version={version} menu={reflogMenu} onSelectCommit={(id) => { setSelected(id); setMarked(new Map()); }} onClose={() => setCenter({ kind: "graph" })} />
+              </div>
             )}
             {agentsOpened && (
-              <div className={center.kind === "agents" ? "flex min-h-0 min-w-0 flex-1" : "hidden"}>
+              <div className={center.kind === "agents" ? "absolute inset-0 z-10 flex min-h-0 min-w-0 bg-background" : "hidden"}>
                 <AgentsView root={root} run={run} onOpenRepo={onOpenRepo} onClose={() => setCenter({ kind: "graph" })} />
               </div>
             )}
-            <div className={center.kind === "graph" ? "flex min-h-0 min-w-0 flex-1" : "hidden"}>
+            <div
+              aria-hidden={center.kind !== "graph"}
+              inert={center.kind !== "graph" || undefined}
+              className={center.kind === "graph" ? "flex min-h-0 min-w-0 flex-1" : "invisible pointer-events-none flex min-h-0 min-w-0 flex-1"}
+            >
               {opened ? (
                 opened.total === 0 && (view.solo || view.hidden.length) ? (
                   <div className="flex flex-1 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -1426,7 +1446,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
                     version={version}
                     wip={wip}
                     selected={selected}
-                    marked={new Set(marked.keys())}
+                    marked={markedSet}
                     onSelect={onGraphSelect}
                     jump={jump}
                     rowMenu={rowMenu}
@@ -1501,6 +1521,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
             <CommitPanel
               root={root}
               id={selected}
+              preview={selectedRow?.id === selected ? selectedRow : undefined}
               open={center.kind === "diff" ? center : null}
               onOpen={(target, path) => setCenter({ kind: "diff", target, path })}
               onSelect={select}

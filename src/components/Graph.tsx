@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, CircleCheck, CircleDot, CircleX, Cloud, Laptop, Tag } from "lucide-react";
 import { api, date, lane, short, type BisectTerm, type CheckState, type Opened, type RefLabel, type Row } from "@/lib/api";
@@ -39,7 +39,7 @@ type Props = {
   wip: number;
   selected: string | null;
   marked: Set<string>;
-  onSelect: (id: string, index: number, mods: { range: boolean; toggle: boolean }) => void;
+  onSelect: (id: string, index: number, mods: { range: boolean; toggle: boolean }, row?: Row) => void;
   jump: { index: number; n: number } | null;
   rowMenu: (row: Row) => MenuItem[];
   refMenu: (ref: RefLabel) => MenuItem[];
@@ -76,11 +76,15 @@ export function Graph(p: Props) {
   const pages = useRef(new Map<number, Row[] | null>());
   const [lanes, setLanes] = useState(1);
   const [more] = useState(() => MenuPrimitive.createHandle<RefLabel[]>());
-  const [, rerender] = useReducer((x: number) => x + 1, 0);
+  const [pageTick, rerender] = useReducer((x: number) => x + 1, 0);
   const ui = useSettings().ui;
   const refsW = ui.graphRefs ? REFS_W : 8;
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const paletteRef = useRef<{ colors: string[]; bg: string } | null>(null);
+  const drawnRef = useRef({ top: -1, bottom: -1, width: 0, dpr: 0 });
+  const drawFrame = useRef(0);
+  const pendingForce = useRef(false);
   const versionRef = useRef(p.version);
   versionRef.current = p.version;
   const off = p.wip ? 1 : 0;
@@ -88,6 +92,7 @@ export function Graph(p: Props) {
 
   useEffect(() => {
     pages.current.clear();
+    drawnRef.current.top = -1;
     setLanes(1);
     rerender();
   }, [p.version, p.root]);
@@ -96,7 +101,7 @@ export function Graph(p: Props) {
     count: total,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW,
-    overscan: 30,
+    overscan: 10,
   });
   const items = v.getVirtualItems();
   const first = items[0]?.index ?? 0;
@@ -104,11 +109,34 @@ export function Graph(p: Props) {
   const graphW = Math.max(GRAPH_MIN, Math.min(lanes, MAX_LANES) * LANE + 10);
   const row = (data: number) => (data < 0 ? undefined : pages.current.get(Math.floor(data / PAGE))?.[data % PAGE]);
 
+  const readPalette = useCallback(() => {
+    const css = getComputedStyle(document.documentElement);
+    paletteRef.current = {
+      colors: Array.from({ length: 8 }, (_, i) => css.getPropertyValue(`--lane-${i}`)),
+      bg: css.getPropertyValue("--background"),
+    };
+  }, []);
+
+  const scheduleDraw = useCallback((force: boolean) => {
+    if (force) pendingForce.current = true;
+    if (drawFrame.current) return;
+    drawFrame.current = requestAnimationFrame(() => {
+      drawFrame.current = 0;
+      const f = pendingForce.current;
+      pendingForce.current = false;
+      drawRef.current(f);
+    });
+  }, []);
+
   useEffect(() => {
-    const o = new MutationObserver(rerender);
+    readPalette();
+    const o = new MutationObserver(() => {
+      readPalette();
+      scheduleDraw(true);
+    });
     o.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     return () => o.disconnect();
-  }, []);
+  }, [readPalette, scheduleDraw]);
 
   useEffect(() => {
     if (p.jump) v.scrollToIndex(p.jump.index + off, { align: "center" });
@@ -128,6 +156,8 @@ export function Graph(p: Props) {
         pages.current.set(pg, rows);
         let max = 0;
         for (const r of rows) {
+          // Straight lanes go last so a line bending into an occupied lane is covered by that lane's own colour.
+          r.edges.sort((a, b) => Number(a.from === a.to) - Number(b.from === b.to));
           max = Math.max(max, r.col);
           for (const e of r.edges) max = Math.max(max, e.from, e.to);
         }
@@ -135,21 +165,41 @@ export function Graph(p: Props) {
         rerender();
       });
     }
-  });
+  }, [p.opened.total, p.opened.head, p.version, p.root, first, last, off]);
 
-  const draw = () => {
+  const onAvatarLoad = useCallback(() => scheduleDraw(true), [scheduleDraw]);
+
+  const draw = (force = false) => {
     const canvas = canvasRef.current;
     const el = scrollRef.current;
     if (!canvas || !el) return;
     const dpr = devicePixelRatio;
-    // Canvas scrolls with the rows and covers a screen above and below, so async/momentum scrolling never outruns a redraw.
     const view = el.clientHeight;
-    const top = Math.max(0, Math.floor((el.scrollTop - view) / ROW) * ROW);
-    const h = Math.max(1, Math.min(view * 3, total * ROW - top));
-    canvas.style.top = `${top}px`;
-    if (canvas.width !== graphW * dpr || canvas.height !== h * dpr) {
-      canvas.width = graphW * dpr;
-      canvas.height = h * dpr;
+    if (!view) return;
+    const contentH = total * ROW;
+    const scrollTop = el.scrollTop;
+    const margin = Math.floor(view * 0.35);
+    const d = drawnRef.current;
+    if (
+      !force &&
+      d.width === graphW &&
+      d.dpr === dpr &&
+      d.top >= 0 &&
+      (d.top === 0 || scrollTop >= d.top + margin) &&
+      (d.bottom >= contentH || scrollTop + view <= d.bottom - margin)
+    ) {
+      return;
+    }
+    // Canvas scrolls with the rows and covers a screen above and below, so async/momentum scrolling never outruns a redraw.
+    const top = Math.max(0, Math.floor((scrollTop - view) / ROW) * ROW);
+    const h = Math.max(1, Math.min(view * 3, Math.max(0, contentH - top)));
+    drawnRef.current = { top, bottom: top + h, width: graphW, dpr };
+    canvas.style.transform = `translate3d(0, ${top}px, 0)`;
+    const cw = Math.round(graphW * dpr);
+    const ch = Math.round(h * dpr);
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
       canvas.style.width = `${graphW}px`;
       canvas.style.height = `${h}px`;
     }
@@ -158,9 +208,8 @@ export function Graph(p: Props) {
     ctx.clearRect(0, 0, graphW, h);
     if (!total) return;
 
-    const css = getComputedStyle(document.documentElement);
-    const colors = Array.from({ length: 8 }, (_, i) => css.getPropertyValue(`--lane-${i}`));
-    const bg = css.getPropertyValue("--background");
+    if (!paletteRef.current) readPalette();
+    const { colors, bg } = paletteRef.current!;
     const color = (i: number) => colors[i % 8];
     const x = (col: number) => col * LANE + 14;
     const y = (visual: number) => visual * ROW + ROW / 2 - top;
@@ -190,35 +239,52 @@ export function Graph(p: Props) {
     }
 
     ctx.lineWidth = 2;
+    // Batch straight vertical segments by lane colour so wide graphs issue <= 8 stroke calls instead of thousands.
+    const straight: Path2D[] = Array.from({ length: 8 }, () => new Path2D());
+    const hasStraight = new Uint8Array(8);
     for (let i = Math.max(start, off); i <= end; i++) {
       const r = row(i - off);
       if (!r) continue;
-      // Straight lanes go last so a line bending into an occupied lane is covered by that lane's own colour.
-      for (const e of [...r.edges].sort((a, b) => Number(a.from === a.to) - Number(b.from === b.to))) {
-        const [x1, y1, x2, y2] = [x(e.from), y(i), x(e.to), y(i + 1)];
+      const y1 = y(i);
+      const y2 = y(i + 1);
+      for (const e of r.edges) {
+        if (e.from > MAX_LANES && e.to > MAX_LANES) continue;
+        const x1 = x(e.from);
+        const x2 = x(e.to);
         const s = Math.sign(x2 - x1);
-        ctx.strokeStyle = color(e.color);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
         if (s === 0) {
-          ctx.lineTo(x2, y2);
-        } else if (e.from === r.col && r.parents.length === 1) {
-          // A branch's first commit returns to its base lane: stay in its own lane and turn into the parent's row.
-          ctx.lineTo(x1, y2 - R);
-          ctx.quadraticCurveTo(x1, y2, x1 + s * R, y2);
-          ctx.lineTo(x2, y2);
+          const ci = e.color % 8;
+          straight[ci].moveTo(x1, y1);
+          straight[ci].lineTo(x2, y2);
+          hasStraight[ci] = 1;
         } else {
-          ctx.lineTo(x2 - s * R, y1);
-          ctx.quadraticCurveTo(x2, y1, x2, y1 + R);
-          ctx.lineTo(x2, y2);
+          ctx.strokeStyle = color(e.color);
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          if (e.from === r.col && r.parents.length === 1) {
+            // A branch's first commit returns to its base lane: stay in its own lane and turn into the parent's row.
+            ctx.lineTo(x1, y2 - R);
+            ctx.quadraticCurveTo(x1, y2, x1 + s * R, y2);
+            ctx.lineTo(x2, y2);
+          } else {
+            ctx.lineTo(x2 - s * R, y1);
+            ctx.quadraticCurveTo(x2, y1, x2, y1 + R);
+            ctx.lineTo(x2, y2);
+          }
+          ctx.stroke();
         }
-        ctx.stroke();
       }
+    }
+    // Straight lanes go last so a line bending into an occupied lane is covered by that lane's own colour.
+    for (let ci = 0; ci < 8; ci++) {
+      if (!hasStraight[ci]) continue;
+      ctx.strokeStyle = colors[ci];
+      ctx.stroke(straight[ci]);
     }
 
     for (let i = Math.max(start, off); i <= end; i++) {
       const r = row(i - off);
-      if (!r) continue;
+      if (!r || r.col > MAX_LANES) continue;
       const [cx, cy] = [x(r.col), y(i)];
       const merge = r.parents.length > 1;
       if (r.refs.length) {
@@ -243,7 +309,7 @@ export function Graph(p: Props) {
       ctx.lineWidth = 2;
       ctx.stroke();
       const url = p.avatars && avatarUrl(r.email, p.avatars);
-      const photo = url && avatarImage(url, rerender);
+      const photo = url && avatarImage(url, onAvatarLoad);
       if (photo) {
         ctx.save();
         ctx.beginPath();
@@ -266,21 +332,25 @@ export function Graph(p: Props) {
   };
   const drawRef = useRef(draw);
   drawRef.current = draw;
-  useEffect(draw);
+  useEffect(() => {
+    drawRef.current(true);
+  }, [p.version, p.root, graphW, total, off, p.opened.head, p.avatars, pageTick]);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    let frame = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => drawRef.current());
-    };
+    const onScroll = () => scheduleDraw(false);
+    const ro = new ResizeObserver(() => scheduleDraw(false));
     el.addEventListener("scroll", onScroll, { passive: true });
+    ro.observe(el);
     return () => {
       el.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(frame);
+      ro.disconnect();
+      if (drawFrame.current) {
+        cancelAnimationFrame(drawFrame.current);
+        drawFrame.current = 0;
+      }
     };
-  }, []);
+  }, [scheduleDraw]);
 
   function onKey(e: React.KeyboardEvent) {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -297,7 +367,7 @@ export function Graph(p: Props) {
     if (off && nextIdx === 0) return p.onSelect("wip", -1, { range: false, toggle: false });
     const r = row(nextIdx - off);
     if (r) {
-      p.onSelect(r.id, nextIdx - off, { range: e.shiftKey, toggle: false });
+      p.onSelect(r.id, nextIdx - off, { range: e.shiftKey, toggle: false }, r);
       v.scrollToIndex(nextIdx);
     }
   }
@@ -322,11 +392,12 @@ export function Graph(p: Props) {
           aria-label={t("Commit graph")}
           aria-multiselectable
           className="h-full overflow-auto outline-none"
+          style={{ contain: "strict" }}
         >
           <div className="relative" style={{ height: v.getTotalSize() }}>
-            <canvas ref={canvasRef} aria-hidden className="pointer-events-none absolute z-10" style={{ left: refsW }} />
+            <canvas ref={canvasRef} aria-hidden className="pointer-events-none absolute top-0 z-10 will-change-transform" style={{ left: refsW }} />
             {items.map((it) => {
-              const style = { top: it.start, height: ROW };
+              const style = { top: 0, transform: `translateY(${it.start}px)`, height: ROW, contain: "layout style" as const };
               if (off && it.index === 0) {
                 const sel = p.selected === "wip";
                 return (
@@ -356,7 +427,7 @@ export function Graph(p: Props) {
                   items={() => p.rowMenu(r)}
                   role="option"
                   aria-selected={sel}
-                  onClick={(e: React.MouseEvent) => p.onSelect(r.id, index, { range: e.shiftKey, toggle: e.metaKey || e.ctrlKey })}
+                  onClick={(e: React.MouseEvent) => p.onSelect(r.id, index, { range: e.shiftKey, toggle: e.metaKey || e.ctrlKey }, r)}
                   className={`absolute inset-x-1 flex items-center overflow-hidden rounded-md border-y-2 border-transparent bg-clip-padding text-sm ${sel ? "" : "hover:bg-panel-2"} ${r.head ? "font-medium" : ""}`}
                   style={{
                     ...style,

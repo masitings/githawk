@@ -299,6 +299,19 @@ pub fn signature(root: &str, id: &str) -> Result<Signature, String> {
     if !id.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err("Invalid commit id".into());
     }
+    // Skip spawning git/gpg for the common case where an existing commit has no signature header.
+    if id.len() == 40
+        && let Ok(oid) = git2::Oid::from_str(id)
+        && let Ok(repo) = Repository::open(root).or_else(|_| Repository::discover(root))
+        && repo.find_commit(oid).is_ok()
+        && let Err(err) = repo.extract_signature(&oid, None)
+        && err.code() == git2::ErrorCode::NotFound
+    {
+        return Ok(Signature {
+            status: "N".into(),
+            signer: String::new(),
+        });
+    }
     let mut args: Vec<&str> = trusted_verifiers().iter().map(String::as_str).collect();
     args.extend(["log", "-1", "--format=%G?%x1f%GS", id]);
     let out = run(Path::new(root), &args, None)?;
@@ -453,5 +466,32 @@ mod tests {
         resolve(root, "new.txt", "one\nBOTH\nthree\nfour\n").unwrap();
         assert_eq!(git(&["diff", "--name-only", "--diff-filter=U"]), "");
         assert_eq!(worktrees(root).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn signature_fast_path_checks_commit_existence() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        let root = p.to_str().unwrap();
+        let git = |args: &[&str]| run(p, args, None).unwrap();
+        git(&["init", "-q"]);
+        git(&[
+            "-c",
+            "user.name=a",
+            "-c",
+            "user.email=a@a",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "unsigned",
+        ]);
+        let full = git(&["rev-parse", "HEAD"]).trim().to_owned();
+        let short = &full[..7];
+
+        assert_eq!(signature(root, &full).unwrap().status, "N");
+        assert_eq!(signature(root, short).unwrap().status, "N");
+        assert!(signature(root, "0000000000000000000000000000000000000000").is_err());
+        assert!(signature(root, "deadbeef").is_err());
     }
 }

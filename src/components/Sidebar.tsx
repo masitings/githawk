@@ -74,9 +74,12 @@ export function Sidebar(p: Props) {
   if (!refs) return <aside className="w-60 shrink-0 border-r" />;
 
   const byRemote = new Map<string, typeof refs.remote>(refs.remotes.map((r) => [r, []]));
-  for (const r of refs.remote.filter((r) => match(r.name))) {
+  for (const r of refs.remote) {
+    if (!match(r.name)) continue;
     const remote = refs.remotes.find((x) => r.name.startsWith(`${x}/`)) ?? r.name.split("/")[0];
-    byRemote.set(remote, [...(byRemote.get(remote) ?? []), r]);
+    let list = byRemote.get(remote);
+    if (!list) byRemote.set(remote, (list = []));
+    list.push(r);
   }
 
   const eye = (name: string) => {
@@ -136,8 +139,14 @@ export function Sidebar(p: Props) {
     for (const x of list) {
       const n = name(x);
       const i = n.indexOf("/");
-      if (i < 0) nodes.push([false, n, render(x, n)]);
-      else groups.set(n.slice(0, i), [...(groups.get(n.slice(0, i)) ?? []), x]);
+      if (i < 0) {
+        nodes.push([false, n, render(x, n)]);
+      } else {
+        const prefix = n.slice(0, i);
+        let group = groups.get(prefix);
+        if (!group) groups.set(prefix, (group = []));
+        group.push(x);
+      }
     }
     for (const [g, items] of groups) {
       nodes.push([

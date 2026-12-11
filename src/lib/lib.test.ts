@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { compose, parseConflicts } from "./conflicts.ts";
-import { avatarUrl } from "./avatars.ts";
+import { avatarImage, avatarUrl } from "./avatars.ts";
 
 const text = "a\n<<<<<<< HEAD\nours\n||||||| base\norig\n=======\ntheirs\n>>>>>>> feat\nz\n";
 const segs = parseConflicts(text);
@@ -49,6 +49,33 @@ assert.equal(avatarUrl("12345+octo@users.noreply.github.com", {}), "https://avat
 assert.equal(avatarUrl("octo@users.noreply.github.com", {}), "https://github.com/octo.png?size=64");
 assert.equal(avatarUrl("Maya@Example.com", { "maya@example.com": "https://a/u/1?v=4" }), "https://a/u/1?v=4&s=64");
 assert.equal(avatarUrl("nobody@example.com", {}), undefined);
+{
+  const created: { complete: boolean; decoding: string; src: string; onload: (() => void) | null; onerror: (() => void) | null }[] = [];
+  const prevImage = globalThis.Image;
+  globalThis.Image = class {
+    complete = false;
+    decoding = "";
+    src = "";
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor() {
+      created.push(this);
+    }
+  } as unknown as typeof Image;
+  try {
+    let calls = 0;
+    const url = "https://example.com/avatar.png";
+    assert.equal(avatarImage(url, () => calls++), null);
+    assert.equal(avatarImage(url, () => calls++), null);
+    assert.equal(created.length, 1);
+    created[0].complete = true;
+    created[0].onload?.();
+    assert.equal(calls, 2, "all callers waiting on the same avatar URL are notified");
+    assert.ok(avatarImage(url, () => calls++) !== null);
+  } finally {
+    globalThis.Image = prevImage;
+  }
+}
 console.log("avatars ok");
 
 import { changedSpans } from "./worddiff.ts";
