@@ -252,6 +252,7 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
             ...fileMenu(f.path),
             "-",
             {
+              icon: Archive,
               label: t("Stash this file"),
               onSelect: () => run({ op: "stash-save", message: "", untracked: f.unstaged === "?", paths: [f.path] }, t("Stashed")),
             },

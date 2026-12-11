@@ -25,6 +25,40 @@ import {
   Undo2,
   Workflow,
   X,
+  Cherry,
+  CircleDot,
+  Combine,
+  Copy,
+  FileDown,
+  Flag,
+  GitCompareArrows,
+  Layers,
+  Link,
+  Pencil,
+  RotateCcw,
+  ScanSearch,
+  Scissors,
+  SkipForward,
+  Sparkles,
+  Tag,
+  ThumbsDown,
+  ThumbsUp,
+  Wrench,
+  AppWindow,
+  ArchiveX,
+  ArrowLeftRight,
+  ArrowUpToLine,
+  Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Focus,
+  FolderGit2,
+  GitPullRequest,
+  Link2,
+  Trash2,
+  Unlink,
+  UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -683,15 +717,16 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
   const rowMenu = (row: Row): MenuItem[] =>
     multi(row)
       ? [
-          { label: t("Cherry-pick {count} commits", { count: marked.size }), onSelect: () => run({ op: "cherry-pick", ids: byIndex(false) }, t("Cherry-picked")) },
-          { label: t("Revert {count} commits", { count: marked.size }), onSelect: () => run({ op: "revert", ids: byIndex(true) }, t("Reverted")) },
+          { icon: Cherry, label: t("Cherry-pick {count} commits", { count: marked.size }), onSelect: () => run({ op: "cherry-pick", ids: byIndex(false) }, t("Cherry-picked")) },
+          { icon: Undo2, label: t("Revert {count} commits", { count: marked.size }), onSelect: () => run({ op: "revert", ids: byIndex(true) }, t("Reverted")) },
           ...(marked.size === 2
             ? [
-                { label: t("Compare these commits"), onSelect: () => compareWith(byIndex(false)[0], byIndex(false)[1]) },
+                { icon: GitCompareArrows, label: t("Compare these commits"), onSelect: () => compareWith(byIndex(false)[0], byIndex(false)[1]) },
                 ...(bisecting
                   ? []
                   : [
                       {
+                        icon: ScanSearch,
                         label: t("Bisect between these commits"),
                         onSelect: async () => {
                           const [bad, good] = byIndex(true);
@@ -702,16 +737,17 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
               ]
             : []),
           "-",
-          { label: t("Export {count} commits as patches…", { count: marked.size }), onSelect: () => exportPatches(byIndex(false)) },
-          { label: t("Copy commit SHAs"), onSelect: () => navigator.clipboard.writeText(byIndex(false).join("\n")) },
+          { icon: FileDown, label: t("Export {count} commits as patches…", { count: marked.size }), onSelect: () => exportPatches(byIndex(false)) },
+          { icon: Copy, label: t("Copy commit SHAs"), onSelect: () => navigator.clipboard.writeText(byIndex(false).join("\n")) },
         ]
       : [
           ...(row.head && flowKind
-            ? [{ label: t("Finish {kind} {name}…", { kind: flowKind, name: current?.slice(flow![flowKind].length) ?? "" }), onSelect: flowFinish }, "-" as const]
+            ? [{ icon: Flag, label: t("Finish {kind} {name}…", { kind: flowKind, name: current?.slice(flow![flowKind].length) ?? "" }), onSelect: flowFinish }, "-" as const]
             : []),
-          { label: t("Checkout this commit"), onSelect: () => run({ op: "checkout-detached", id: row.id }) },
-          { label: t("Create branch here…"), onSelect: () => createBranch(row.id) },
+          { icon: CircleDot, label: t("Checkout this commit"), onSelect: () => run({ op: "checkout-detached", id: row.id }) },
+          { icon: GitBranchPlus, label: t("Create branch here…"), onSelect: () => createBranch(row.id) },
           {
+            icon: Tag,
             label: t("Create tag here…"),
             onSelect: async () => {
               const r = await ask({
@@ -726,62 +762,64 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
               if (r) run({ op: "tag", name: r.text.name.trim(), at: row.id, message: r.text.message });
             },
           },
-          { label: t("Edit commit message…"), onSelect: () => reword(row) },
-          ...(row.parents.length === 1 ? [{ label: t("Split commit…"), onSelect: () => split(row) }] : []),
-          ...(row.head ? [] : [{ label: t("Compare with {ref}", { ref: current ?? "HEAD" }), onSelect: () => compareWith(row.id, "HEAD") }]),
+          { icon: Pencil, label: t("Edit commit message…"), onSelect: () => reword(row) },
+          ...(row.parents.length === 1 ? [{ icon: Scissors, label: t("Split commit…"), onSelect: () => split(row) }] : []),
+          ...(row.head ? [] : [{ icon: GitCompareArrows, label: t("Compare with {ref}", { ref: current ?? "HEAD" }), onSelect: () => compareWith(row.id, "HEAD") }]),
           "-",
-          { label: t("Cherry-pick commit"), onSelect: () => run({ op: "cherry-pick", ids: [row.id] }, t("Cherry-picked")) },
-          { label: t("Revert commit"), onSelect: () => run({ op: "revert", ids: [row.id] }, t("Reverted")) },
-          { label: t("Export as patch…"), onSelect: () => exportPatches([row.id]) },
+          { icon: Cherry, label: t("Cherry-pick commit"), onSelect: () => run({ op: "cherry-pick", ids: [row.id] }, t("Cherry-picked")) },
+          { icon: Undo2, label: t("Revert commit"), onSelect: () => run({ op: "revert", ids: [row.id] }, t("Reverted")) },
+          { icon: FileDown, label: t("Export as patch…"), onSelect: () => exportPatches([row.id]) },
           ...(staged
             ? [
-                { label: t("Fixup staged changes into this commit"), onSelect: () => run({ op: "fixup", id: row.id }, t("Fixup commit created")) },
+                { icon: Wrench, label: t("Fixup staged changes into this commit"), onSelect: () => run({ op: "fixup", id: row.id }, t("Fixup commit created")) },
                 {
+                  icon: Combine,
                   label: t("Fixup staged changes and squash now"),
                   onSelect: () => run({ op: "fixup", id: row.id, squash: true, base: row.parents[0] ?? null }, t("Squashed into commit")),
                 },
               ]
             : []),
-          { label: t("Interactive rebase from here…"), onSelect: () => setRebaseBase({ base: row.parents[0] ?? null }) },
-          { label: t("Squash fixup commits from here"), onSelect: () => run({ op: "autosquash", base: row.parents[0] ?? null }, t("Fixups squashed")) },
+          { icon: ListOrdered, label: t("Interactive rebase from here…"), onSelect: () => setRebaseBase({ base: row.parents[0] ?? null }) },
+          { icon: Layers, label: t("Squash fixup commits from here"), onSelect: () => run({ op: "autosquash", base: row.parents[0] ?? null }, t("Fixups squashed")) },
           "-",
-          { label: bisecting ? t("Bisect: mark as bad") : t("Start bisect: mark as bad"), onSelect: () => bisect("bad", row.id) },
-          { label: bisecting ? t("Bisect: mark as good") : t("Start bisect: mark as good"), onSelect: () => bisect("good", row.id) },
-          ...(bisecting ? [{ label: t("Bisect: skip"), onSelect: () => bisect("skip", row.id) }] : []),
-          { label: t("AI changelog from here to {ref}…", { ref: current ?? "HEAD" }), onSelect: () => changelog(row.id) },
+          { icon: ThumbsDown, label: bisecting ? t("Bisect: mark as bad") : t("Start bisect: mark as bad"), onSelect: () => bisect("bad", row.id) },
+          { icon: ThumbsUp, label: bisecting ? t("Bisect: mark as good") : t("Start bisect: mark as good"), onSelect: () => bisect("good", row.id) },
+          ...(bisecting ? [{ icon: SkipForward, label: t("Bisect: skip"), onSelect: () => bisect("skip", row.id) }] : []),
+          { icon: Sparkles, label: t("AI changelog from here to {ref}…", { ref: current ?? "HEAD" }), onSelect: () => changelog(row.id) },
           "-",
-          { label: t("Reset {ref} here: soft", { ref: current ?? "HEAD" }), onSelect: () => reset(row.id, "soft") },
-          { label: t("Reset {ref} here: mixed", { ref: current ?? "HEAD" }), onSelect: () => reset(row.id, "mixed") },
-          { label: t("Reset {ref} here: hard", { ref: current ?? "HEAD" }), onSelect: () => reset(row.id, "hard"), destructive: true },
+          { icon: RotateCcw, label: t("Reset {ref} here: soft", { ref: current ?? "HEAD" }), onSelect: () => reset(row.id, "soft") },
+          { icon: RotateCcw, label: t("Reset {ref} here: mixed", { ref: current ?? "HEAD" }), onSelect: () => reset(row.id, "mixed") },
+          { icon: RotateCcw, label: t("Reset {ref} here: hard", { ref: current ?? "HEAD" }), onSelect: () => reset(row.id, "hard"), destructive: true },
           "-",
-          { label: t("Copy commit SHA"), onSelect: () => navigator.clipboard.writeText(row.id) },
-          { label: t("Copy GitHawk link"), onSelect: () => navigator.clipboard.writeText(linkTo(root, row.id)) },
+          { icon: Copy, label: t("Copy commit SHA"), onSelect: () => navigator.clipboard.writeText(row.id) },
+          { icon: Link, label: t("Copy GitHawk link"), onSelect: () => navigator.clipboard.writeText(linkTo(root, row.id)) },
         ];
 
   const mergeRebase = (name: string): MenuItem[] =>
     current && name !== current
       ? [
-          { label: t("Merge {branch} into {into}", { branch: name, into: current }), onSelect: () => run({ op: "merge", name }) },
-          { label: t("Rebase {branch} onto {onto}", { branch: current, onto: name }), onSelect: () => run({ op: "rebase", onto: name }) },
+          { icon: GitMerge, label: t("Merge {branch} into {into}", { branch: name, into: current }), onSelect: () => run({ op: "merge", name }) },
+          { icon: ArrowUpToLine, label: t("Rebase {branch} onto {onto}", { branch: current, onto: name }), onSelect: () => run({ op: "rebase", onto: name }) },
         ]
       : [];
 
   const viewItems = (name: string): MenuItem[] => [
-    ...(name === current ? [] : [{ label: t("Compare with {ref}", { ref: current ?? "HEAD" }), onSelect: () => compareWith(current ?? "HEAD", name) }]),
+    ...(name === current ? [] : [{ icon: GitCompareArrows, label: t("Compare with {ref}", { ref: current ?? "HEAD" }), onSelect: () => compareWith(current ?? "HEAD", name) }]),
     view.hidden.includes(name)
-      ? { label: t("Show {ref} in graph", { ref: name }), onSelect: () => setFilter({ ...view, hidden: view.hidden.filter((h) => h !== name) }) }
-      : { label: t("Hide {ref} in graph", { ref: name }), onSelect: () => setFilter({ ...view, hidden: [...view.hidden, name] }) },
+      ? { icon: Eye, label: t("Show {ref} in graph", { ref: name }), onSelect: () => setFilter({ ...view, hidden: view.hidden.filter((h) => h !== name) }) }
+      : { icon: EyeOff, label: t("Hide {ref} in graph", { ref: name }), onSelect: () => setFilter({ ...view, hidden: [...view.hidden, name] }) },
     view.solo === name
-      ? { label: t("Show all branches"), onSelect: () => setFilter({ ...view, solo: null }) }
-      : { label: t("Solo {ref}", { ref: name }), onSelect: () => setFilter({ ...view, solo: name }) },
+      ? { icon: Layers, label: t("Show all branches"), onSelect: () => setFilter({ ...view, solo: null }) }
+      : { icon: Focus, label: t("Solo {ref}", { ref: name }), onSelect: () => setFilter({ ...view, solo: name }) },
   ];
 
   const upstreamOf = (branch: string) => refs?.local.find((b) => b.name === branch)?.upstream ?? null;
   const refMenu = (ref: RefLabel): MenuItem[] => {
     if (ref.kind === "tag") {
       return [
-        { label: t("Checkout {ref}", { ref: ref.name }), onSelect: () => run({ op: "checkout-detached", id: ref.name }, t("Checked out {ref}", { ref: ref.name })) },
+        { icon: CircleDot, label: t("Checkout {ref}", { ref: ref.name }), onSelect: () => run({ op: "checkout-detached", id: ref.name }, t("Checked out {ref}", { ref: ref.name })) },
         {
+          icon: ArrowUpFromLine,
           label: t("Push tag {ref}", { ref: ref.name }),
           onSelect: () => {
             const remote = refs?.remotes.includes("origin") ? "origin" : refs?.remotes[0];
@@ -789,9 +827,10 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
             run({ op: "push-tag", remote, name: ref.name }, t("Pushed tag {ref}", { ref: ref.name }));
           },
         },
-        { label: t("AI changelog since {ref}…", { ref: ref.name }), onSelect: () => changelog(ref.name) },
-        { label: t("Compare with {ref}", { ref: current ?? "HEAD" }), onSelect: () => compareWith(ref.name, current ?? "HEAD") },
+        { icon: Sparkles, label: t("AI changelog since {ref}…", { ref: ref.name }), onSelect: () => changelog(ref.name) },
+        { icon: GitCompareArrows, label: t("Compare with {ref}", { ref: current ?? "HEAD" }), onSelect: () => compareWith(ref.name, current ?? "HEAD") },
         {
+          icon: Trash2,
           label: t("Delete tag {ref}", { ref: ref.name }),
           destructive: true,
           onSelect: async () => (await confirm(t("Delete tag {ref}?", { ref: ref.name }))) && run({ op: "delete-tag", name: ref.name }),
@@ -802,12 +841,13 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
       const remote = remoteOf(ref.name);
       const name = ref.name.slice(remote.length + 1);
       return [
-        { label: t("Checkout {ref}", { ref: name }), onSelect: () => run({ op: "checkout", name }) },
+        { icon: CircleDot, label: t("Checkout {ref}", { ref: name }), onSelect: () => run({ op: "checkout", name }) },
         ...mergeRebase(ref.name),
         "-",
         ...viewItems(ref.name),
         "-",
         {
+          icon: Trash2,
           label: t("Delete {ref} from remote", { ref: ref.name }),
           destructive: true,
           onSelect: async () =>
@@ -817,12 +857,13 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
       ];
     }
     return [
-      ...(ref.head ? [] : [{ label: t("Checkout {ref}", { ref: ref.name }), onSelect: () => run({ op: "checkout", name: ref.name }) }]),
-      ...(ref.head && flowKind ? [{ label: t("Finish {kind} {name}…", { kind: flowKind, name: ref.name.slice(flow![flowKind].length) }), onSelect: flowFinish }] : []),
+      ...(ref.head ? [] : [{ icon: CircleDot, label: t("Checkout {ref}", { ref: ref.name }), onSelect: () => run({ op: "checkout", name: ref.name }) }]),
+      ...(ref.head && flowKind ? [{ icon: Flag, label: t("Finish {kind} {name}…", { kind: flowKind, name: ref.name.slice(flow![flowKind].length) }), onSelect: flowFinish }] : []),
       ...mergeRebase(ref.name),
-      { label: t("Push {ref}", { ref: ref.name }), onSelect: () => push(ref.name) },
-      ...(ref.head ? [] : [{ label: t("Check out {ref} in a new worktree…", { ref: ref.name }), onSelect: () => addWorktree(ref.name) }]),
+      { icon: ArrowUpFromLine, label: t("Push {ref}", { ref: ref.name }), onSelect: () => push(ref.name) },
+      ...(ref.head ? [] : [{ icon: FolderGit2, label: t("Check out {ref} in a new worktree…", { ref: ref.name }), onSelect: () => addWorktree(ref.name) }]),
       {
+        icon: Link2,
         label: upstreamOf(ref.name) ? t("Change upstream…") : t("Set upstream…"),
         onSelect: async () => {
           const current = upstreamOf(ref.name);
@@ -841,19 +882,21 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
           if (r) run({ op: "set-upstream", branch: ref.name, upstream: r.text.up.trim() }, t("{ref} now tracks {upstream}", { ref: ref.name, upstream: r.text.up.trim() }));
         },
       },
-      ...(upstreamOf(ref.name) ? [{ label: t("Unset upstream"), onSelect: () => run({ op: "unset-upstream", branch: ref.name }, t("{ref} no longer tracks a remote branch", { ref: ref.name })) }] : []),
+      ...(upstreamOf(ref.name) ? [{ icon: Unlink, label: t("Unset upstream"), onSelect: () => run({ op: "unset-upstream", branch: ref.name }, t("{ref} no longer tracks a remote branch", { ref: ref.name })) }] : []),
       {
+        icon: Pencil,
         label: t("Rename {ref}…", { ref: ref.name }),
         onSelect: async () => {
           const r = await ask({ title: t("Rename branch"), fields: [{ name: "name", label: t("New name"), value: ref.name }], confirm: t("Rename") });
           if (r) run({ op: "rename-branch", old: ref.name, new: r.text.name.trim() });
         },
       },
-      { label: t("Copy GitHawk link"), onSelect: () => navigator.clipboard.writeText(linkTo(root, ref.name)) },
+      { icon: Link, label: t("Copy GitHawk link"), onSelect: () => navigator.clipboard.writeText(linkTo(root, ref.name)) },
       "-",
       ...viewItems(ref.name),
       "-",
       {
+        icon: Trash2,
         label: t("Delete {ref}", { ref: ref.name }),
         destructive: true,
         onSelect: async () =>
@@ -876,9 +919,10 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
   }
 
   const remoteMenu = (remote: string): MenuItem[] => [
-    { label: t("Fetch {remote}", { remote }), onSelect: () => run({ op: "fetch", remote }, t("Fetched {remote}", { remote })) },
-    ...(refs?.urls[remote] ? [{ label: t("Copy URL"), onSelect: () => navigator.clipboard.writeText(refs.urls[remote]) }] : []),
+    { icon: RefreshCw, label: t("Fetch {remote}", { remote }), onSelect: () => run({ op: "fetch", remote }, t("Fetched {remote}", { remote })) },
+    ...(refs?.urls[remote] ? [{ icon: Copy, label: t("Copy URL"), onSelect: () => navigator.clipboard.writeText(refs.urls[remote]) }] : []),
     {
+      icon: Pencil,
       label: t("Change URL…"),
       onSelect: async () => {
         const r = await ask({ title: t("URL of {remote}", { remote }), fields: [{ name: "url", label: t("URL"), value: refs?.urls[remote] ?? "" }], confirm: t("Save") });
@@ -886,6 +930,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
       },
     },
     {
+      icon: Pencil,
       label: t("Rename…"),
       onSelect: async () => {
         const r = await ask({ title: t("Rename remote {remote}", { remote }), fields: [{ name: "name", label: t("New name"), value: remote }], confirm: t("Rename") });
@@ -894,6 +939,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
     },
     "-",
     {
+      icon: Trash2,
       label: t("Remove {remote}…", { remote }),
       destructive: true,
       onSelect: async () =>
@@ -903,10 +949,11 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
   ];
 
   const stashMenu = (s: Stash): MenuItem[] => [
-    { label: t("Apply stash"), onSelect: () => run({ op: "stash-apply", index: s.index }) },
-    { label: t("Pop stash"), onSelect: () => run({ op: "stash-pop", index: s.index }) },
+    { icon: ArchiveRestore, label: t("Apply stash"), onSelect: () => run({ op: "stash-apply", index: s.index }) },
+    { icon: ArchiveX, label: t("Pop stash"), onSelect: () => run({ op: "stash-pop", index: s.index }) },
     "-",
     {
+      icon: Trash2,
       label: t("Drop stash"),
       destructive: true,
       onSelect: async () => (await confirm(t("Drop stash?"), s.message, t("Drop"))) && run({ op: "stash-drop", index: s.index }),
@@ -914,12 +961,13 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
   ];
 
   const worktreeMenu = (w: Worktree): MenuItem[] => [
-    { label: t("Open in new tab"), onSelect: () => onOpenRepo(w.path) },
+    { icon: AppWindow, label: t("Open in new tab"), onSelect: () => onOpenRepo(w.path) },
     ...(w.main
       ? []
       : [
           "-" as const,
           {
+            icon: Trash2,
             label: t("Remove worktree"),
             destructive: true,
             onSelect: async () => {
@@ -946,18 +994,19 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
 
   const submoduleMenu = (s: Submodule): MenuItem[] => [
     s.actual
-      ? { label: t("Open in new tab"), onSelect: () => onOpenRepo(`${root}/${s.path}`) }
-      : { label: t("Initialise"), onSelect: () => run({ op: "submodule-update", path: s.path }, t("{path} initialised", { path: s.path })) },
+      ? { icon: AppWindow, label: t("Open in new tab"), onSelect: () => onOpenRepo(`${root}/${s.path}`) }
+      : { icon: Download, label: t("Initialise"), onSelect: () => run({ op: "submodule-update", path: s.path }, t("{path} initialised", { path: s.path })) },
     ...(s.actual && s.actual !== s.expected
-      ? [{ label: t("Reset to recorded commit"), onSelect: () => run({ op: "submodule-update", path: s.path }, t("{path} reset to {sha}", { path: s.path, sha: s.expected?.slice(0, 7) ?? "" })) }]
+      ? [{ icon: RotateCcw, label: t("Reset to recorded commit"), onSelect: () => run({ op: "submodule-update", path: s.path }, t("{path} reset to {sha}", { path: s.path, sha: s.expected?.slice(0, 7) ?? "" })) }]
       : []),
-    { label: t("Update to latest remote commit"), onSelect: () => run({ op: "submodule-update", path: s.path, remote: true }, t("{path} updated. Commit it to record the new commit.", { path: s.path })) },
-    ...(s.url ? [{ label: t("Copy URL"), onSelect: () => navigator.clipboard.writeText(s.url!) }] : []),
+    { icon: ArrowDownToLine, label: t("Update to latest remote commit"), onSelect: () => run({ op: "submodule-update", path: s.path, remote: true }, t("{path} updated. Commit it to record the new commit.", { path: s.path })) },
+    ...(s.url ? [{ icon: Copy, label: t("Copy URL"), onSelect: () => navigator.clipboard.writeText(s.url!) }] : []),
     "-",
-    { label: t("Update all submodules"), onSelect: () => run({ op: "submodule-update" }, t("Submodules updated")) },
-    { label: t("Sync URLs from .gitmodules"), onSelect: () => run({ op: "submodule-sync" }, t("Submodule URLs synced")) },
+    { icon: RefreshCw, label: t("Update all submodules"), onSelect: () => run({ op: "submodule-update" }, t("Submodules updated")) },
+    { icon: ArrowLeftRight, label: t("Sync URLs from .gitmodules"), onSelect: () => run({ op: "submodule-sync" }, t("Submodule URLs synced")) },
     "-",
     {
+      icon: Trash2,
       label: t("Remove submodule…"),
       destructive: true,
       onSelect: async () => {
@@ -968,19 +1017,19 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
   ];
 
   const prMenu = (pr: Pr): MenuItem[] => [
-    { label: t("Review in GitHawk"), onSelect: () => setCenter({ kind: "pr", pr }) },
-    { label: t("Open in browser"), onSelect: () => openUrl(pr.url) },
-    { label: t("Checkout {ref}", { ref: pr.head }), onSelect: () => run({ op: "checkout", name: pr.head }) },
-    { label: t("Copy link"), onSelect: () => navigator.clipboard.writeText(pr.url) },
+    { icon: GitPullRequest, label: t("Review in GitHawk"), onSelect: () => setCenter({ kind: "pr", pr }) },
+    { icon: ExternalLink, label: t("Open in browser"), onSelect: () => openUrl(pr.url) },
+    { icon: CircleDot, label: t("Checkout {ref}", { ref: pr.head }), onSelect: () => run({ op: "checkout", name: pr.head }) },
+    { icon: Link, label: t("Copy link"), onSelect: () => navigator.clipboard.writeText(pr.url) },
   ];
 
   const reflogMenu = (id: string): MenuItem[] => [
-    { label: t("Create branch here…"), onSelect: () => createBranch(id) },
-    { label: t("Checkout this commit"), onSelect: () => run({ op: "checkout-detached", id }) },
-    { label: t("Reset {ref} here: mixed", { ref: current ?? "HEAD" }), onSelect: () => reset(id, "mixed") },
-    { label: t("Reset {ref} here: hard", { ref: current ?? "HEAD" }), onSelect: () => reset(id, "hard"), destructive: true },
+    { icon: GitBranchPlus, label: t("Create branch here…"), onSelect: () => createBranch(id) },
+    { icon: CircleDot, label: t("Checkout this commit"), onSelect: () => run({ op: "checkout-detached", id }) },
+    { icon: RotateCcw, label: t("Reset {ref} here: mixed", { ref: current ?? "HEAD" }), onSelect: () => reset(id, "mixed") },
+    { icon: RotateCcw, label: t("Reset {ref} here: hard", { ref: current ?? "HEAD" }), onSelect: () => reset(id, "hard"), destructive: true },
     "-",
-    { label: t("Copy commit SHA"), onSelect: () => navigator.clipboard.writeText(id) },
+    { icon: Copy, label: t("Copy commit SHA"), onSelect: () => navigator.clipboard.writeText(id) },
   ];
 
   const ignore = (pattern: string) =>
@@ -996,22 +1045,23 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
     const ext = name.lastIndexOf(".") > 0 ? name.slice(name.lastIndexOf(".")) : null;
     const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : null;
     return [
-      { label: t("File history"), onSelect: () => setCenter({ kind: "file", path, tab: "history" }) },
-      { label: t("Blame"), onSelect: () => setCenter({ kind: "file", path, tab: "blame" }) },
+      { icon: History, label: t("File history"), onSelect: () => setCenter({ kind: "file", path, tab: "history" }) },
+      { icon: UserRound, label: t("Blame"), onSelect: () => setCenter({ kind: "file", path, tab: "blame" }) },
       ...(untracked
         ? [
             "-" as const,
-            { label: t("Ignore this file"), onSelect: () => ignore(`/${path}`) },
-            ...(ext ? [{ label: t("Ignore all *{ext} files", { ext }), onSelect: () => ignore(`*${ext}`) }] : []),
-            ...(dir ? [{ label: t("Ignore folder /{dir}", { dir }), onSelect: () => ignore(`/${dir}`) }] : []),
+            { icon: EyeOff, label: t("Ignore this file"), onSelect: () => ignore(`/${path}`) },
+            ...(ext ? [{ icon: EyeOff, label: t("Ignore all *{ext} files", { ext }), onSelect: () => ignore(`*${ext}`) }] : []),
+            ...(dir ? [{ icon: EyeOff, label: t("Ignore folder /{dir}", { dir }), onSelect: () => ignore(`/${dir}`) }] : []),
           ]
         : []),
     ];
   };
 
   const wipMenu = (): MenuItem[] => [
-    { label: t("Stash changes…"), onSelect: stash },
+    { icon: Archive, label: t("Stash changes…"), onSelect: stash },
     {
+      icon: Trash2,
       label: t("Discard all changes"),
       destructive: true,
       onSelect: async () => {
