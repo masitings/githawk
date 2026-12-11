@@ -370,6 +370,12 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
   const current = status?.branch ?? null;
   const remoteOf = (name: string) => refs?.remotes.find((r) => name.startsWith(`${r}/`)) ?? name.split("/")[0];
 
+  async function reveal(index: number) {
+    if (index < graphLimit.current) return;
+    graphLimit.current = Math.ceil((index + 1) / GRAPH_STEP) * GRAPH_STEP;
+    await refreshGraph();
+  }
+
   async function select(id: string) {
     setCompare(null);
     setSelected(id);
@@ -377,7 +383,9 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
     setCenter({ kind: "graph" });
     if (id === "wip") return;
     const index = await api.findRow(root, id);
-    if (index !== null) setJump({ index, n: Date.now() });
+    if (index === null) return;
+    await reveal(index);
+    setJump({ index, n: Date.now() });
   }
 
   useEffect(() => {
@@ -1073,6 +1081,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
     if (!s.hits.length) return toast(t("No matching commits"));
     s.pos = (s.pos + 1) % s.hits.length;
     const index = s.hits[s.pos];
+    await reveal(index);
     const [r] = await api.page(root, index, 1);
     if (r) {
       setSelected(r.id);

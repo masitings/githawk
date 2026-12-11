@@ -23,8 +23,15 @@ use serde::Serialize;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+struct Graph {
+    rows: Vec<Row>,
+    more: bool,
+    hidden: Vec<String>,
+    solo: Option<String>,
+}
+
 #[derive(Default)]
-struct Graphs(Mutex<HashMap<String, Vec<Row>>>);
+struct Graphs(Mutex<HashMap<String, Graph>>);
 
 #[derive(Default)]
 struct Watchers(Mutex<HashMap<String, notify::RecommendedWatcher>>);
@@ -61,16 +68,13 @@ async fn open_repo(
     limit: Option<usize>,
     graphs: State<'_, Graphs>,
 ) -> Res<Opened> {
+    let hidden = hidden.unwrap_or_default();
+    let (h, s) = (hidden.clone(), solo.clone());
     let (root, mut rows) = blocking(move || {
         let root = repo::root(&path).map_err(err)?;
         // One row past the limit tells whether more history exists and gives the last kept row its edges.
-        let rows = githawk_core::graph_filtered(
-            &root,
-            &hidden.unwrap_or_default(),
-            solo.as_deref(),
-            limit.map(|l| l + 1),
-        )
-        .map_err(err)?;
+        let rows = githawk_core::graph_filtered(&root, &h, s.as_deref(), limit.map(|l| l + 1))
+            .map_err(err)?;
         Ok((root, rows))
     })
     .await?;
@@ -84,7 +88,15 @@ async fn open_repo(
         root: root.clone(),
         more,
     };
-    graphs.0.lock().unwrap().insert(root, rows);
+    graphs.0.lock().unwrap().insert(
+        root,
+        Graph {
+            rows,
+            more,
+            hidden,
+            solo,
+        },
+    );
     Ok(opened)
 }
 
@@ -97,29 +109,64 @@ fn close_repo(root: String, graphs: State<'_, Graphs>, watchers: State<'_, Watch
 #[tauri::command]
 fn graph_page(root: String, skip: usize, limit: usize, graphs: State<'_, Graphs>) -> Vec<Row> {
     let graphs = graphs.0.lock().unwrap();
-    let rows = graphs.get(&root).map(Vec::as_slice).unwrap_or_default();
+    let rows = graphs
+        .get(&root)
+        .map(|g| g.rows.as_slice())
+        .unwrap_or_default();
     rows.iter().skip(skip).take(limit).cloned().collect()
 }
 
-#[tauri::command]
-fn find_row(root: String, id: String, graphs: State<'_, Graphs>) -> Option<usize> {
-    graphs
+/// The whole history's rows when only part of it is loaded, so lookups can reach commits not shown yet.
+// ponytail: walks the full history on every such lookup; cache it per graph version if that gets slow.
+async fn unloaded_history(root: &str, graphs: &Graphs) -> Res<Option<Vec<Row>>> {
+    let args = graphs
         .0
         .lock()
         .unwrap()
-        .get(&root)?
-        .iter()
-        .position(|r| r.id == id)
+        .get(root)
+        .filter(|g| g.more)
+        .map(|g| (g.hidden.clone(), g.solo.clone()));
+    let Some((hidden, solo)) = args else {
+        return Ok(None);
+    };
+    let root = root.to_owned();
+    blocking(move || {
+        githawk_core::graph_filtered(&root, &hidden, solo.as_deref(), None)
+            .map(Some)
+            .map_err(err)
+    })
+    .await
 }
 
 #[tauri::command]
-fn search(root: String, query: String, graphs: State<'_, Graphs>) -> Vec<usize> {
+async fn find_row(root: String, id: String, graphs: State<'_, Graphs>) -> Res<Option<usize>> {
+    let loaded = graphs
+        .0
+        .lock()
+        .unwrap()
+        .get(&root)
+        .and_then(|g| g.rows.iter().position(|r| r.id == id));
+    if loaded.is_some() {
+        return Ok(loaded);
+    }
+    Ok(unloaded_history(&root, &graphs)
+        .await?
+        .and_then(|rows| rows.iter().position(|r| r.id == id)))
+}
+
+#[tauri::command]
+async fn search(root: String, query: String, graphs: State<'_, Graphs>) -> Res<Vec<usize>> {
     let q = query.to_lowercase();
+    let all = unloaded_history(&root, &graphs).await?;
     let graphs = graphs.0.lock().unwrap();
-    let Some(rows) = graphs.get(&root) else {
-        return Vec::new();
+    let Some(rows) = all
+        .as_deref()
+        .or_else(|| graphs.get(&root).map(|g| g.rows.as_slice()))
+    else {
+        return Ok(Vec::new());
     };
-    rows.iter()
+    Ok(rows
+        .iter()
         .enumerate()
         .filter(|(_, r)| {
             r.id.starts_with(&q)
@@ -128,15 +175,19 @@ fn search(root: String, query: String, graphs: State<'_, Graphs>) -> Vec<usize> 
         })
         .map(|(i, _)| i)
         .take(1000)
-        .collect()
+        .collect())
 }
 
 #[tauri::command]
 async fn search_code(root: String, text: String, graphs: State<'_, Graphs>) -> Res<Vec<usize>> {
     let r = root.clone();
     let ids = blocking(move || inspect::pickaxe(&r, &text)).await?;
+    let all = unloaded_history(&root, &graphs).await?;
     let graphs = graphs.0.lock().unwrap();
-    let Some(rows) = graphs.get(&root) else {
+    let Some(rows) = all
+        .as_deref()
+        .or_else(|| graphs.get(&root).map(|g| g.rows.as_slice()))
+    else {
         return Ok(Vec::new());
     };
     let index: HashMap<&str, usize> = rows
