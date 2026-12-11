@@ -16,7 +16,7 @@ export type Row = {
   color: number;
   edges: Edge[];
 };
-export type Opened = { root: string; total: number; head: number | null };
+export type Opened = { root: string; total: number; head: number | null; more: boolean };
 export type FileStatus = {
   path: string;
   staged: string | null;
@@ -143,9 +143,11 @@ export type Pr = { number: number; title: string; author: string; head: string; 
 export type AiTask = { kind: "commit-message" } | { kind: "explain"; id: string } | { kind: "changelog"; from: string; to: string };
 export type AiConfig = { provider: string; model: string; baseUrl: string; account: string };
 
+export const GRAPH_STEP = 100;
+
 export const api = {
-  open: (path: string, hidden: string[] = [], solo: string | null = null) =>
-    invoke<Opened>("open_repo", { path, hidden, solo }),
+  open: (path: string, hidden: string[] = [], solo: string | null = null, limit = GRAPH_STEP) =>
+    invoke<Opened>("open_repo", { path, hidden, solo, limit }),
   close: (root: string) => invoke<void>("close_repo", { root }),
   page: (root: string, skip: number, limit: number) => invoke<Row[]>("graph_page", { root, skip, limit }),
   findRow: (root: string, id: string) => invoke<number | null>("find_row", { root, id }),

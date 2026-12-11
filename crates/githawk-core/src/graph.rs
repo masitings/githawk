@@ -38,15 +38,17 @@ pub struct Row {
 }
 
 pub fn graph(path: &str) -> Result<Vec<Row>, Error> {
-    graph_filtered(path, &[], None)
+    graph_filtered(path, &[], None, None)
 }
 
 /// `hidden` and `solo` are branch short names such as "main" or "origin/main".
 /// Solo shows only that branch's history; hidden branches are left out.
+/// `limit` stops after that many rows; the last row's edges stay empty, as at the end of history.
 pub fn graph_filtered(
     path: &str,
     hidden: &[String],
     solo: Option<&str>,
+    limit: Option<usize>,
 ) -> Result<Vec<Row>, Error> {
     let repo = Repository::open(path).or_else(|_| Repository::discover(path))?;
     let head_ref = repo.head().ok();
@@ -143,6 +145,9 @@ pub fn graph_filtered(
             color,
             edges: Vec::new(),
         });
+        if limit.is_some_and(|l| rows.len() >= l) {
+            break;
+        }
     }
     Ok(rows)
 }
@@ -255,16 +260,22 @@ mod tests {
         assert_ne!(rows[0].color, rows[1].color);
 
         repo.reference("refs/heads/side", f1, true, "").unwrap();
-        let solo = graph_filtered(dir.path().to_str().unwrap(), &[], Some("side")).unwrap();
+        let solo = graph_filtered(dir.path().to_str().unwrap(), &[], Some("side"), None).unwrap();
         assert_eq!(
             solo.iter().map(|r| r.summary.as_str()).collect::<Vec<_>>(),
             ["f1", "c1", "c0"]
         );
-        let hidden = graph_filtered(dir.path().to_str().unwrap(), &["main".into()], None).unwrap();
+        let hidden =
+            graph_filtered(dir.path().to_str().unwrap(), &["main".into()], None, None).unwrap();
         assert_eq!(
             hidden.len(),
             3,
             "HEAD is main, so hiding main hides HEAD too"
         );
+        let all = graph_filtered(dir.path().to_str().unwrap(), &[], None, None).unwrap();
+        let two = graph_filtered(dir.path().to_str().unwrap(), &[], None, Some(2)).unwrap();
+        assert_eq!(two.len(), 2);
+        assert_eq!(two[0].edges.len(), all[0].edges.len());
+        assert!(two[1].edges.is_empty());
     }
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, CircleCheck, CircleDot, CircleX, Cloud, Laptop, Tag } from "lucide-react";
 import { api, date, lane, short, type BisectTerm, type CheckState, type Opened, type RefLabel, type Row } from "@/lib/api";
+import { Button } from "@/components/ui/button";
 import { WithMenu, type MenuItem } from "@/components/Menu";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import {
@@ -41,6 +42,7 @@ type Props = {
   marked: Set<string>;
   onSelect: (id: string, index: number, mods: { range: boolean; toggle: boolean }, row?: Row) => void;
   jump: { index: number; n: number } | null;
+  onLoadMore: () => void;
   rowMenu: (row: Row) => MenuItem[];
   refMenu: (ref: RefLabel) => MenuItem[];
   wipMenu: () => MenuItem[];
@@ -261,8 +263,8 @@ export function Graph(p: Props) {
           ctx.strokeStyle = color(e.color);
           ctx.beginPath();
           ctx.moveTo(x1, y1);
-          if (e.from === r.col && r.parents.length === 1) {
-            // A branch's first commit returns to its base lane: stay in its own lane and turn into the parent's row.
+          if (e.from !== r.col || r.parents.length === 1) {
+            // Only a merge's line leaves at its own row; anything else turning there meets the lane above at a hard corner.
             ctx.lineTo(x1, y2 - R);
             ctx.quadraticCurveTo(x1, y2, x1 + s * R, y2);
             ctx.lineTo(x2, y2);
@@ -280,6 +282,17 @@ export function Graph(p: Props) {
       if (!hasStraight[ci]) continue;
       ctx.strokeStyle = colors[ci];
       ctx.stroke(straight[ci]);
+    }
+    if (p.opened.more && end >= total - 1) {
+      // Lanes run on into history not loaded yet: fade them out below the last row instead of cutting them off.
+      const fade = ctx.createLinearGradient(0, y(total - 1), 0, y(total - 1) + ROW / 2);
+      fade.addColorStop(0, "rgba(0,0,0,0)");
+      fade.addColorStop(1, "rgba(0,0,0,1)");
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = fade;
+      ctx.fillRect(0, y(total - 1), graphW, ROW / 2);
+      ctx.restore();
     }
 
     for (let i = Math.max(start, off); i <= end; i++) {
@@ -334,7 +347,7 @@ export function Graph(p: Props) {
   drawRef.current = draw;
   useEffect(() => {
     drawRef.current(true);
-  }, [p.version, p.root, graphW, total, off, p.opened.head, p.avatars, pageTick]);
+  }, [p.version, p.root, graphW, total, off, p.opened.head, p.opened.more, p.avatars, pageTick]);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -458,6 +471,13 @@ export function Graph(p: Props) {
               );
             })}
           </div>
+          {p.opened.more && (
+            <div className="flex justify-center py-3">
+              <Button size="sm" variant="outline" onClick={p.onLoadMore}>
+                {t("Load more")}
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </div>

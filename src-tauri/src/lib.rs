@@ -50,6 +50,7 @@ struct Opened {
     root: String,
     total: usize,
     head: Option<usize>,
+    more: bool,
 }
 
 #[tauri::command]
@@ -57,20 +58,31 @@ async fn open_repo(
     path: String,
     hidden: Option<Vec<String>>,
     solo: Option<String>,
+    limit: Option<usize>,
     graphs: State<'_, Graphs>,
 ) -> Res<Opened> {
-    let (root, rows) = blocking(move || {
+    let (root, mut rows) = blocking(move || {
         let root = repo::root(&path).map_err(err)?;
-        let rows =
-            githawk_core::graph_filtered(&root, &hidden.unwrap_or_default(), solo.as_deref())
-                .map_err(err)?;
+        // One row past the limit tells whether more history exists and gives the last kept row its edges.
+        let rows = githawk_core::graph_filtered(
+            &root,
+            &hidden.unwrap_or_default(),
+            solo.as_deref(),
+            limit.map(|l| l + 1),
+        )
+        .map_err(err)?;
         Ok((root, rows))
     })
     .await?;
+    let more = limit.is_some_and(|l| rows.len() > l);
+    if let Some(l) = limit {
+        rows.truncate(l);
+    }
     let opened = Opened {
         total: rows.len(),
         head: rows.iter().position(|r| r.head),
         root: root.clone(),
+        more,
     };
     graphs.0.lock().unwrap().insert(root, rows);
     Ok(opened)

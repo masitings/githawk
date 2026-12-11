@@ -34,6 +34,7 @@ import {
   type Extras,
   type Op,
   type OpLog,
+  GRAPH_STEP,
   type Opened,
   type CheckState,
   type Pr,
@@ -156,6 +157,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
   const searchRef = useRef<HTMLInputElement>(null);
   const search = useRef<{ q: string; hits: number[]; pos: number }>({ q: "", hits: [], pos: -1 });
   const graphJob = useRef<"idle" | "running" | "again">("idle");
+  const graphLimit = useRef(GRAPH_STEP);
 
   const refreshGraph = useCallback(async () => {
     if (graphJob.current !== "idle") {
@@ -166,7 +168,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
       graphJob.current = "running";
       try {
         const v = viewRef.current;
-        setOpened(await api.open(root, v.hidden, v.solo));
+        setOpened(await api.open(root, v.hidden, v.solo, graphLimit.current));
         setVersion((x) => x + 1);
       } catch (e) {
         toast.error(String(e));
@@ -174,6 +176,12 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
     } while ((graphJob.current as string) === "again");
     graphJob.current = "idle";
   }, [root]);
+
+  useEffect(() => {
+    if (active || graphLimit.current === GRAPH_STEP) return;
+    graphLimit.current = GRAPH_STEP;
+    refreshGraph();
+  }, [active, refreshGraph]);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -1448,6 +1456,10 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
                     selected={selected}
                     marked={markedSet}
                     onSelect={onGraphSelect}
+                    onLoadMore={() => {
+                      graphLimit.current += GRAPH_STEP;
+                      refreshGraph();
+                    }}
                     jump={jump}
                     rowMenu={rowMenu}
                     refMenu={refMenu}
