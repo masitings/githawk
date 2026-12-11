@@ -113,7 +113,10 @@ pub trait HostingProvider {
         Err("This provider has no API for adding SSH keys; add it in its web settings".into())
     }
     fn add_ssh_signing_key(&self, _title: &str, _key: &str) -> Result<(), String> {
-        Err("This provider has no API for adding SSH signing keys; add it in its web settings".into())
+        Err(
+            "This provider has no API for adding SSH signing keys; add it in its web settings"
+                .into(),
+        )
     }
 }
 
@@ -1170,7 +1173,10 @@ pub async fn github_device_start() -> Res<DeviceCode> {
         client()
             .post("https://github.com/login/device/code")
             .header("Accept", "application/json")
-            .form(&[("client_id", id), ("scope", "repo write:public_key write:ssh_signing_key")])
+            .form(&[
+                ("client_id", id),
+                ("scope", "repo write:public_key write:ssh_signing_key"),
+            ])
             .send()
             .and_then(|r| r.error_for_status())
             .and_then(|r| r.json())
@@ -1199,14 +1205,21 @@ pub async fn github_device_poll(account: String, device_code: String, interval: 
                 .and_then(|r| r.json())
                 .map_err(|e| e.to_string())?;
             if let Some(token) = v["access_token"].as_str() {
-                return entry(&account)?.set_password(token).map_err(|e| e.to_string());
+                return entry(&account)?
+                    .set_password(token)
+                    .map_err(|e| e.to_string());
             }
             match v["error"].as_str() {
                 Some("authorization_pending") => {}
                 Some("slow_down") => wait = v["interval"].as_u64().unwrap_or(wait + 5),
                 Some("expired_token") => return Err("The sign-in code expired. Try again.".into()),
                 Some("access_denied") => return Err("Sign-in was cancelled".into()),
-                _ => return Err(v["error_description"].as_str().unwrap_or("GitHub sign-in failed").to_owned()),
+                _ => {
+                    return Err(v["error_description"]
+                        .as_str()
+                        .unwrap_or("GitHub sign-in failed")
+                        .to_owned());
+                }
             }
         }
     })
@@ -1256,7 +1269,12 @@ pub async fn hosting_repos(key: String, account: String) -> Res<Vec<HostRepo>> {
 
 /// `key` is a cloud provider ("github") or a self-hosted server's host; `path` is a `.pub` file in ~/.ssh.
 #[tauri::command]
-pub async fn hosting_add_ssh_key(key: String, account: String, path: String, signing: bool) -> Res<()> {
+pub async fn hosting_add_ssh_key(
+    key: String,
+    account: String,
+    path: String,
+    signing: bool,
+) -> Res<()> {
     blocking(move || {
         let (public, title) = crate::keys::public_key(&path)?;
         let (kind, api) = resolve(&key).ok_or("Unknown hosting provider")?;
