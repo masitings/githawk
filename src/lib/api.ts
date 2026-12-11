@@ -206,7 +206,8 @@ export const api = {
     invoke<{ device_code: string; user_code: string; verification_uri: string; interval: number }>("github_device_start"),
   githubDevicePoll: (account: string, deviceCode: string, interval: number) =>
     invoke<void>("github_device_poll", { account, deviceCode, interval }),
-  addSshKey: (key: string, account: string, path: string) => invoke<void>("hosting_add_ssh_key", { key, account, path }),
+  addSshKey: (key: string, account: string, path: string, signing = false) =>
+    invoke<void>("hosting_add_ssh_key", { key, account, path, signing }),
   hostRepos: (key: string, account: string) => invoke<HostRepo[]>("hosting_repos", { key, account }),
   detect: (url: string) => invoke<{ provider: Provider; path: string; key: string } | null>("hosting_detect", { url }),
   setServers: (servers: Server[]) => invoke<void>("hosting_set_servers", { servers }),

@@ -735,7 +735,7 @@
   "Title": "标题",
   "Toggle sidebar": "切换侧边栏",
   "Toggle terminal": "切换终端",
-  "Token with the repo and write:public_key scopes": "具有 repo 和 write:public_key 权限范围的令牌",
+  "Token with the repo, write:public_key and write:ssh_signing_key scopes": "具有 repo、write:public_key 和 write:ssh_signing_key 权限范围的令牌",
   "Tokens are kept in the OS keychain (Keychain, Credential Manager or Secret Service), never in files or logs, and are only sent to their provider.": "令牌保存在操作系统钥匙串（Keychain、Credential Manager 或 Secret Service）中，不会写入文件或日志，且只会发送给对应的服务商",
   "Top center": "顶部居中",
   "Top left": "左上",
@@ -901,5 +901,7 @@
   "🛡️ Security": "🛡️ 安全",
   "🤔 Ideas": "🤔 想法",
   "Sign in with GitHub": "使用 GitHub 登录",
-  "Enter {code} in the browser (copied)": "在浏览器中输入 {code}（已复制）"
+  "Enter {code} in the browser (copied)": "在浏览器中输入 {code}（已复制）",
+  "SSH signing key added to {name}": "SSH 签名密钥已添加到 {name}",
+  "{name} · signing key": "{name} · 签名密钥"
 }

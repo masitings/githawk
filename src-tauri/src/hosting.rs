@@ -112,6 +112,9 @@ pub trait HostingProvider {
     fn add_ssh_key(&self, _title: &str, _key: &str) -> Result<(), String> {
         Err("This provider has no API for adding SSH keys; add it in its web settings".into())
     }
+    fn add_ssh_signing_key(&self, _title: &str, _key: &str) -> Result<(), String> {
+        Err("This provider has no API for adding SSH signing keys; add it in its web settings".into())
+    }
 }
 
 /// API base for a provider; `host` is set for self-hosted servers.
@@ -361,6 +364,20 @@ impl HostingProvider for GitHub {
         .map_err(|e| {
             if e.starts_with("403") || e.starts_with("404") {
                 format!("{e}. The token needs the write:public_key scope.")
+            } else {
+                e
+            }
+        })
+    }
+    fn add_ssh_signing_key(&self, title: &str, key: &str) -> Result<(), String> {
+        send(
+            self.req(client().post(format!("{}/user/ssh_signing_keys", self.api)))
+                .json(&json!({ "title": title, "key": key })),
+        )
+        .map(drop)
+        .map_err(|e| {
+            if e.starts_with("403") || e.starts_with("404") {
+                format!("{e}. The token needs the write:ssh_signing_key scope.")
             } else {
                 e
             }
@@ -1239,11 +1256,16 @@ pub async fn hosting_repos(key: String, account: String) -> Res<Vec<HostRepo>> {
 
 /// `key` is a cloud provider ("github") or a self-hosted server's host; `path` is a `.pub` file in ~/.ssh.
 #[tauri::command]
-pub async fn hosting_add_ssh_key(key: String, account: String, path: String) -> Res<()> {
+pub async fn hosting_add_ssh_key(key: String, account: String, path: String, signing: bool) -> Res<()> {
     blocking(move || {
         let (public, title) = crate::keys::public_key(&path)?;
         let (kind, api) = resolve(&key).ok_or("Unknown hosting provider")?;
-        provider(kind, api, &account)?.add_ssh_key(&title, &public)
+        let p = provider(kind, api, &account)?;
+        if signing {
+            p.add_ssh_signing_key(&title, &public)
+        } else {
+            p.add_ssh_key(&title, &public)
+        }
     })
     .await
 }
