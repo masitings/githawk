@@ -374,6 +374,12 @@ async fn rebase_todo(root: String, base: Option<String>) -> Res<Vec<rebase::Todo
 }
 
 #[tauri::command]
+async fn split_commit(root: String, id: String) -> Res<()> {
+    let r = root.clone();
+    tracked(root, "Split commit", move || rebase::split(&r, &id)).await
+}
+
+#[tauri::command]
 async fn interactive_rebase(
     root: String,
     base: Option<String>,
@@ -728,6 +734,7 @@ pub fn run() {
             oplog,
             rebase_todo,
             interactive_rebase,
+            split_commit,
             conflict,
             resolve,
             history,

@@ -628,6 +628,25 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
     }
   }
 
+  async function split(row: Row) {
+    const ok = await confirm(
+      t("Split commit {ref}?", { ref: short(row.id) }),
+      row.head
+        ? t("Its changes come back as unstaged changes. Stage and commit them in as many parts as you like. You can undo this.")
+        : t("Its changes come back as unstaged changes. Stage and commit them in as many parts as you like, then press Continue to replay the later commits. You can undo this."),
+      t("Split"),
+    );
+    if (!ok) return;
+    try {
+      await api.splitCommit(root, row.id);
+      select("wip");
+    } catch (e) {
+      toast.error(String(e));
+    } finally {
+      refreshAll();
+    }
+  }
+
   const bisecting = status?.state === "bisect";
   const staged = status?.files.some((f) => f.staged) ?? false;
   const bisectMarks = useMemo(() => {
@@ -708,6 +727,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
             },
           },
           { label: t("Edit commit message…"), onSelect: () => reword(row) },
+          ...(row.parents.length === 1 ? [{ label: t("Split commit…"), onSelect: () => split(row) }] : []),
           ...(row.head ? [] : [{ label: t("Compare with {ref}", { ref: current ?? "HEAD" }), onSelect: () => compareWith(row.id, "HEAD") }]),
           "-",
           { label: t("Cherry-pick commit"), onSelect: () => run({ op: "cherry-pick", ids: [row.id] }, t("Cherry-picked")) },

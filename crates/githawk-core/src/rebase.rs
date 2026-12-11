@@ -132,9 +132,99 @@ pub fn run(root: &str, base: Option<&str>, todo: &str) -> Result<(), String> {
     }
 }
 
+/// Puts commit `id`'s changes back as unstaged changes so they can be committed in parts.
+/// At HEAD this just undoes the commit; further back it starts a rebase stopped at `id`, finished with `git rebase --continue`.
+pub fn split(root: &str, id: &str) -> Result<(), String> {
+    let repo = Repository::discover(root).map_err(e)?;
+    let target = repo.find_commit(Oid::from_str(id).map_err(e)?).map_err(e)?;
+    if target.parent_count() != 1 {
+        return Err("Only a commit with exactly one parent can be split".into());
+    }
+    let head = repo.head().map_err(e)?.peel_to_commit().map_err(e)?;
+    let dir = Path::new(root);
+    if head.id() == target.id() {
+        if ops::run(dir, &["diff", "--quiet", "HEAD"], None).is_err() {
+            return Err("Commit or stash your changes before splitting".into());
+        }
+    } else {
+        if !repo
+            .graph_descendant_of(head.id(), target.id())
+            .map_err(e)?
+        {
+            return Err("The commit isn't in the current branch's history".into());
+        }
+        let parent = target.parent_id(0).map_err(e)?;
+        let base = parent.to_string();
+        let items = todo(root, Some(&base))?;
+        let mut walk = repo.revwalk().map_err(e)?;
+        walk.push_head().map_err(e)?;
+        walk.hide(parent).map_err(e)?;
+        // todo() leaves merges out, so a rebase over one would flatten history.
+        if walk.count() != items.len() {
+            return Err("A commit below a merge commit can't be split".into());
+        }
+        let steps: String = items
+            .iter()
+            .map(|it| {
+                let action = if it.id == target.id().to_string() {
+                    "edit"
+                } else {
+                    "pick"
+                };
+                format!("{action} {}\n", it.id)
+            })
+            .collect();
+        run(root, Some(&base), &steps)?;
+    }
+    ops::run(dir, &["reset", "-q", "HEAD~"], None).map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_older_commit_and_head() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        let root = p.to_str().unwrap();
+        let git = |args: &[&str]| ops::run(p, args, None).unwrap();
+        git(&["init", "-q", "-b", "main"]);
+        git(&["config", "user.email", "t@t"]);
+        git(&["config", "user.name", "t"]);
+        std::fs::write(p.join("base"), "base").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "base"]);
+        for f in ["x", "y"] {
+            std::fs::write(p.join(f), f).unwrap();
+        }
+        git(&["add", "."]);
+        git(&["commit", "-qm", "xy"]);
+        std::fs::write(p.join("z"), "z").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "z"]);
+
+        let root_id = git(&["rev-parse", "HEAD~2"]).trim().to_owned();
+        assert!(split(root, &root_id).is_err());
+
+        let xy = git(&["rev-parse", "HEAD~"]).trim().to_owned();
+        split(root, &xy).unwrap();
+        assert_eq!(git(&["status", "--short"]), "?? x\n?? y\n");
+        for f in ["x", "y"] {
+            git(&["add", f]);
+            git(&["commit", "-qm", f]);
+        }
+        git(&["-c", "core.editor=true", "rebase", "--continue"]);
+        assert_eq!(git(&["log", "--format=%s"]), "z\ny\nx\nbase\n");
+
+        std::fs::write(p.join("base"), "dirty").unwrap();
+        let head = git(&["rev-parse", "HEAD"]).trim().to_owned();
+        assert!(split(root, &head).is_err());
+        git(&["checkout", "--", "base"]);
+        split(root, &head).unwrap();
+        assert_eq!(git(&["log", "--format=%s"]), "y\nx\nbase\n");
+        assert_eq!(git(&["status", "--short"]), "?? z\n");
+    }
 
     #[test]
     fn reorder_squash_reword_and_drop() {

@@ -181,6 +181,7 @@ export const api = {
   rebaseTodo: (root: string, base: string | null) => invoke<TodoItem[]>("rebase_todo", { root, base }),
   rebase: (root: string, base: string | null, steps: Step[] | null, raw: string | null) =>
     invoke<void>("interactive_rebase", { root, base, steps, raw }),
+  splitCommit: (root: string, id: string) => invoke<void>("split_commit", { root, id }),
   conflict: (root: string, file: string) => invoke<Conflict>("conflict", { root, file }),
   resolve: (root: string, file: string, content: string) => invoke<void>("resolve", { root, file, content }),
   history: (root: string, file: string) => invoke<FileCommit[]>("history", { root, file }),
