@@ -89,7 +89,7 @@ export type Op =
   | { op: "rebase"; onto: string }
   | { op: "abort"; state: string }
   | { op: "continue"; state: string }
-  | { op: "stash-save"; message: string; untracked: boolean }
+  | { op: "stash-save"; message: string; untracked: boolean; staged?: boolean; paths?: string[] }
   | { op: "stash-apply"; index: number }
   | { op: "stash-pop"; index: number }
   | { op: "stash-drop"; index: number }

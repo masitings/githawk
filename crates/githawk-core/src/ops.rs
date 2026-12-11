@@ -99,9 +99,14 @@ pub enum Op {
     Continue {
         state: String,
     },
+    /// `staged` keeps only the index's changes (git rejects it with untracked); `paths` limits the stash to those files.
     StashSave {
         message: String,
         untracked: bool,
+        #[serde(default)]
+        staged: bool,
+        #[serde(default)]
+        paths: Vec<String>,
     },
     StashApply {
         index: usize,
@@ -361,15 +366,26 @@ impl Op {
             Op::Abort { state } => a(&[sequencer(state)?, "--abort"]),
             Op::Continue { state } if state == "merge" => a(&["commit", "--no-edit"]),
             Op::Continue { state } => a(&[sequencer(state)?, "--continue"]),
-            Op::StashSave { message, untracked } => {
+            Op::StashSave {
+                message,
+                untracked,
+                staged,
+                paths,
+            } => {
                 let mut v = a(&["stash", "push"]);
-                if *untracked {
+                if *staged {
+                    v.push("--staged".into());
+                } else if *untracked {
                     v.push("--include-untracked".into());
                 }
                 if !message.trim().is_empty() {
                     v.extend(a(&["-m", message]));
                 }
-                v
+                if paths.is_empty() {
+                    v
+                } else {
+                    with_paths(v, paths)
+                }
             }
             Op::StashApply { index } => {
                 vec!["stash".into(), "apply".into(), format!("stash@{{{index}}}")]
@@ -1031,6 +1047,39 @@ mod tests {
         let base = git(&["rev-parse", "HEAD~3"]).trim().to_owned();
         op(&format!(r#"{{"op":"autosquash","base":"{base}"}}"#));
         assert_eq!(git(&["log", "--format=%s"]), "x\nc\nb\na\n");
+    }
+
+    #[test]
+    fn stash_keeps_only_chosen_files_or_staged_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        let git = |args: &[&str]| run(p, args, None).unwrap();
+        let op = |json: &str| {
+            let op: Op = serde_json::from_str(json).unwrap();
+            for c in op.commands().unwrap() {
+                let args: Vec<&str> = c.iter().map(String::as_str).collect();
+                run(p, &args, None).unwrap_or_else(|e| panic!("{json}: {e}"));
+            }
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["config", "user.email", "t@t"]);
+        git(&["config", "user.name", "t"]);
+        for name in ["a", "b"] {
+            std::fs::write(p.join(name), name).unwrap();
+            git(&["add", name]);
+        }
+        git(&["commit", "-qm", "init"]);
+
+        std::fs::write(p.join("a"), "a2").unwrap();
+        std::fs::write(p.join("b"), "b2").unwrap();
+        std::fs::write(p.join("new"), "n").unwrap();
+        op(r#"{"op":"stash-save","message":"","untracked":true,"paths":["new"]}"#);
+        assert_eq!(git(&["status", "--short"]), " M a\n M b\n");
+
+        git(&["add", "a"]);
+        op(r#"{"op":"stash-save","message":"","untracked":true,"staged":true}"#);
+        assert_eq!(git(&["status", "--short"]), " M b\n");
+        assert_eq!(git(&["stash", "list"]).lines().count(), 2);
     }
 
     #[test]

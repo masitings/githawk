@@ -91,6 +91,7 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
   const [stashTitle, setStashTitle] = useState("");
   const [stashBody, setStashBody] = useState("");
   const [stashUntracked, setStashUntracked] = useState(true);
+  const [stashStaged, setStashStaged] = useState(false);
   const unstaged = status.files.filter((f) => f.unstaged || f.conflicted);
   const staged = status.files.filter((f) => f.staged && !f.conflicted);
 
@@ -145,7 +146,7 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
   async function stash(e: React.FormEvent) {
     e.preventDefault();
     const message = stashBody.trim() ? `${stashTitle.trim()}\n\n${stashBody.trim()}` : stashTitle.trim();
-    if (await run({ op: "stash-save", message, untracked: stashUntracked }, t("Stashed"))) {
+    if (await run({ op: "stash-save", message, untracked: stashUntracked, staged: stashStaged }, t("Stashed"))) {
       setStashTitle("");
       setStashBody("");
     }
@@ -194,7 +195,14 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
       <li key={f.path} className="relative">
         {guides(depth)}
         <WithMenu
-          items={() => fileMenu(f.path)}
+          items={() => [
+            ...fileMenu(f.path),
+            "-",
+            {
+              label: t("Stash this file"),
+              onSelect: () => run({ op: "stash-save", message: "", untracked: f.unstaged === "?", paths: [f.path] }, t("Stashed")),
+            },
+          ]}
           className={`group flex h-7 items-center gap-2 rounded-md pr-1 ${active ? "bg-accent" : "hover:bg-muted"}`}
           style={{ paddingLeft: 8 + depth * INDENT + (tree && depth ? 4 : 0) }}
         >
@@ -280,11 +288,12 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
                 : "Commit {count} files",
             { count: staged.length },
           );
-  const stashLabel = !status.files.length
+  const stashFiles = stashStaged ? staged : status.files;
+  const stashLabel = !stashFiles.length
     ? t("No changes to stash")
     : !stashTitle.trim()
       ? t("Type a message to stash")
-      : t(status.files.length === 1 ? "Stash {count} file" : "Stash {count} files", { count: status.files.length });
+      : t(stashFiles.length === 1 ? "Stash {count} file" : "Stash {count} files", { count: stashFiles.length });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -432,10 +441,14 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
               />
             </div>
             <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={stashUntracked} onCheckedChange={(v) => setStashUntracked(v === true)} />
+              <Checkbox checked={stashStaged} onCheckedChange={(v) => setStashStaged(v === true)} />
+              {t("Only staged changes")}
+            </label>
+            <label className="flex items-center gap-2 text-sm aria-disabled:opacity-50" aria-disabled={stashStaged}>
+              <Checkbox checked={stashUntracked && !stashStaged} disabled={stashStaged} onCheckedChange={(v) => setStashUntracked(v === true)} />
               {t("Include untracked files")}
             </label>
-            <Button type="submit" className="h-9" disabled={!status.files.length || !stashTitle.trim()}>
+            <Button type="submit" className="h-9" disabled={!stashFiles.length || !stashTitle.trim()}>
               <Archive />
               {stashLabel}
             </Button>
