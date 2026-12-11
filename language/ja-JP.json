@@ -735,7 +735,7 @@
   "Title": "タイトル",
   "Toggle sidebar": "サイドバーの切り替え",
   "Toggle terminal": "ターミナルの切り替え",
-  "Token with the repo and write:public_key scopes": "repo および write:public_key スコープを持つトークン",
+  "Token with the repo, write:public_key and write:ssh_signing_key scopes": "repo、write:public_key、write:ssh_signing_key スコープを持つトークン",
   "Tokens are kept in the OS keychain (Keychain, Credential Manager or Secret Service), never in files or logs, and are only sent to their provider.": "トークンは OS のキーチェーン（Keychain、Credential Manager、Secret Service）に保存され、ファイルやログには記録されず、対応するプロバイダーにのみ送信されます。",
   "Top center": "上中央",
   "Top left": "左上",
@@ -899,5 +899,9 @@
   "🚇 Infrastructure": "🚇 インフラ",
   "🚧 Maintenance": "🚧 メンテナンス",
   "🛡️ Security": "🛡️ セキュリティ",
-  "🤔 Ideas": "🤔 アイデア"
+  "🤔 Ideas": "🤔 アイデア",
+  "Sign in with GitHub": "GitHub でサインイン",
+  "Enter {code} in the browser (copied)": "ブラウザで {code} を入力してください（コピー済み）",
+  "SSH signing key added to {name}": "SSH 署名鍵を {name} に追加しました",
+  "{name} · signing key": "{name} · 署名鍵"
 }
