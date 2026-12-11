@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Archive, ArrowRight, ChevronRight, GitCommitHorizontal, Copy, Folder, FolderOpen, FolderTree, List, LoaderCircle, Minus, Pencil, Plus, Sparkles, TriangleAlert, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -92,6 +92,29 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
   const [stashBody, setStashBody] = useState("");
   const [stashUntracked, setStashUntracked] = useState(true);
   const [stashStaged, setStashStaged] = useState(false);
+  const template = useRef<[string, string] | null>(null);
+
+  function resetMessage() {
+    setSummary(template.current?.[0] ?? "");
+    setDescription(template.current?.[1] ?? "");
+  }
+
+  useEffect(() => {
+    let live = true;
+    api
+      .commitTemplate(root)
+      .then((text) => {
+        if (!live) return;
+        const [s, ...rest] = (text ?? "").split("\n");
+        template.current = text ? [s, rest.join("\n").trim()] : null;
+        resetMessage();
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
   const unstaged = status.files.filter((f) => f.unstaged || f.conflicted);
   const staged = status.files.filter((f) => f.staged && !f.conflicted);
 
@@ -162,9 +185,12 @@ export function WorkPanel({ root, status, open, onOpen, onConflict, fileMenu, ru
 
   async function commit(e: React.FormEvent) {
     e.preventDefault();
+    const tpl = template.current;
+    if (tpl && summary.trim() === tpl[0].trim() && description.trim() === tpl[1]) {
+      return toast(t("Edit the commit template before committing"));
+    }
     if (await run({ op: "commit", summary, description, amend, sign }, amend ? t("Amended") : t("Committed"))) {
-      setSummary("");
-      setDescription("");
+      resetMessage();
       setAmend(false);
       if (ui.pushAfterCommit) onPush();
     }

@@ -280,6 +280,7 @@
   "Edit commit message": "コミットメッセージを編集",
   "Edit commit message…": "コミットメッセージを編集…",
   "Edit in working directory": "作業ディレクトリで編集",
+  "Edit the commit template before committing": "コミットする前にテンプレートを編集してください",
   "Email": "メールアドレス",
   "Every 15 minutes": "15 分ごと",
   "Every 5 minutes": "5 分ごと",

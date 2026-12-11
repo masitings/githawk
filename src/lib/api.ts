@@ -156,6 +156,7 @@ export const api = {
   findRow: (root: string, id: string) => invoke<number | null>("find_row", { root, id }),
   search: (root: string, query: string) => invoke<number[]>("search", { root, query }),
   searchCode: (root: string, text: string) => invoke<number[]>("search_code", { root, text }),
+  commitTemplate: (root: string) => invoke<string | null>("commit_template", { root }),
   cleanPreview: (root: string) => invoke<{ untracked: string[]; ignored: string[] }>("clean_preview", { root }),
   status: (root: string) => invoke<Status>("status", { root }),
   refs: (root: string) => invoke<Refs>("refs", { root }),

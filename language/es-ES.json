@@ -280,6 +280,7 @@
   "Edit commit message": "Editar mensaje de commit",
   "Edit commit message…": "Editar mensaje de commit…",
   "Edit in working directory": "Editar en el directorio de trabajo",
+  "Edit the commit template before committing": "Edita la plantilla del commit antes de confirmar",
   "Email": "Correo electrónico",
   "Every 15 minutes": "Cada 15 minutos",
   "Every 5 minutes": "Cada 5 minutos",

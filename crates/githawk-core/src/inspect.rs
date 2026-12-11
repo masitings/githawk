@@ -337,6 +337,20 @@ pub fn last_fetch(root: &str) -> Option<i64> {
     )
 }
 
+/// The `commit.template` file without its `#` comment lines, or None when unset, missing or only comments.
+pub fn commit_template(root: &str) -> Option<String> {
+    let path = run(
+        Path::new(root),
+        &["config", "--path", "--get", "commit.template"],
+        None,
+    )
+    .ok()?;
+    let text = std::fs::read_to_string(Path::new(root).join(path.trim())).ok()?;
+    let kept: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
+    let kept = kept.join("\n").trim().to_owned();
+    (!kept.is_empty()).then_some(kept)
+}
+
 /// Paths `git clean -d` would remove: untracked ones, then ignored ones (`-X`).
 pub fn clean_preview(root: &str) -> Result<(Vec<String>, Vec<String>), String> {
     let list = |extra: &[&str]| -> Result<Vec<String>, String> {
@@ -454,6 +468,22 @@ mod tests {
             !marker.exists(),
             "a program from the repository's config ran"
         );
+    }
+
+    #[test]
+    fn commit_template_drops_comments() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        let root = p.to_str().unwrap();
+        run(p, &["init", "-q"], None).unwrap();
+        assert_eq!(commit_template(root), None);
+
+        std::fs::write(p.join(".gitmessage"), "# Why:\n").unwrap();
+        run(p, &["config", "commit.template", ".gitmessage"], None).unwrap();
+        assert_eq!(commit_template(root), None);
+
+        std::fs::write(p.join(".gitmessage"), "feat: \n\n# Why:\nRefs: \n").unwrap();
+        assert_eq!(commit_template(root).as_deref(), Some("feat: \n\nRefs:"));
     }
 
     #[test]

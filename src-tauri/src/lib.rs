@@ -230,6 +230,11 @@ async fn diff(
     .await
 }
 
+#[tauri::command]
+async fn commit_template(root: String) -> Res<Option<String>> {
+    blocking(move || Ok(inspect::commit_template(&root))).await
+}
+
 #[derive(Serialize)]
 struct CleanPreview {
     untracked: Vec<String>,
@@ -698,6 +703,7 @@ pub fn run() {
             search,
             search_code,
             clean_preview,
+            commit_template,
             status,
             refs,
             diff,

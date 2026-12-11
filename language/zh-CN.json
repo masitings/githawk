@@ -280,6 +280,7 @@
   "Edit commit message": "编辑提交信息",
   "Edit commit message…": "编辑提交信息…",
   "Edit in working directory": "在工作目录中编辑",
+  "Edit the commit template before committing": "提交前请先编辑提交模板",
   "Email": "邮箱",
   "Every 15 minutes": "每 15 分钟",
   "Every 5 minutes": "每 5 分钟",
