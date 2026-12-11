@@ -164,6 +164,10 @@ pub enum Op {
         #[serde(default)]
         ignored: bool,
     },
+    /// Applies mailbox patch files as commits, falling back to a three-way merge so conflicts can be resolved.
+    Am {
+        paths: Vec<String>,
+    },
     /// Oldest first.
     CherryPick {
         ids: Vec<String>,
@@ -257,6 +261,7 @@ impl Op {
             Op::Unstage { .. } => "Unstage".into(),
             Op::Discard { .. } => "Discard".into(),
             Op::Clean { .. } => "Clean untracked files".into(),
+            Op::Am { paths } => format!("Apply {} patch file(s)", paths.len()),
             Op::Commit {
                 summary,
                 amend: true,
@@ -458,6 +463,8 @@ impl Op {
                 return Ok(cmds);
             }
             Op::Autosquash { base } => autosquash(base.as_deref())?,
+            Op::Am { paths } if paths.is_empty() => return Err("No patch files selected".into()),
+            Op::Am { paths } => with_paths(a(&["am", "--3way"]), paths),
             Op::Clean { ignored: false } => a(&["clean", "-fdq"]),
             Op::Clean { ignored: true } => a(&["clean", "-fdqx"]),
             Op::CherryPick { ids } => with_args(a(&["cherry-pick"]), ids)?,
@@ -603,6 +610,7 @@ fn sequencer(state: &str) -> Result<&'static str, String> {
         "rebase" => Ok("rebase"),
         "cherry-pick" => Ok("cherry-pick"),
         "revert" => Ok("revert"),
+        "am" => Ok("am"),
         _ => Err(format!("Nothing to continue or abort in state {state:?}")),
     }
 }
@@ -1095,6 +1103,77 @@ mod tests {
 
         op(r#"{"op":"clean","ignored":true}"#);
         assert!(!p.join("build").exists());
+    }
+
+    #[test]
+    fn patches_export_and_apply_with_abort_on_conflict() {
+        let dir = tempfile::tempdir().unwrap();
+        let (src, dst, out) = (
+            dir.path().join("src"),
+            dir.path().join("dst"),
+            dir.path().join("out"),
+        );
+        let git = |p: &Path, args: &[&str]| run(p, args, None).unwrap();
+        let op = |p: &Path, json: &str| -> Result<(), String> {
+            let op: Op = serde_json::from_str(json).unwrap();
+            for c in op.commands()? {
+                let args: Vec<&str> = c.iter().map(String::as_str).collect();
+                run(p, &args, None)?;
+            }
+            Ok(())
+        };
+        std::fs::create_dir_all(&src).unwrap();
+        git(&src, &["init", "-q", "-b", "main"]);
+        git(&src, &["config", "user.email", "t@t"]);
+        git(&src, &["config", "user.name", "t"]);
+        std::fs::write(src.join("f"), "base\n").unwrap();
+        git(&src, &["add", "f"]);
+        git(&src, &["commit", "-qm", "base"]);
+        git(
+            dir.path(),
+            &["clone", "-q", src.to_str().unwrap(), dst.to_str().unwrap()],
+        );
+        git(&dst, &["config", "user.email", "t@t"]);
+        git(&dst, &["config", "user.name", "t"]);
+        for (msg, text) in [("one", "base\none\n"), ("two", "base\none\ntwo\n")] {
+            std::fs::write(src.join("f"), text).unwrap();
+            git(&src, &["commit", "-qam", msg]);
+        }
+        let ids: Vec<String> = git(&src, &["log", "-2", "--reverse", "--format=%H"])
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        let n = crate::inspect::export_patches(src.to_str().unwrap(), &ids, out.to_str().unwrap())
+            .unwrap();
+        let mut files: Vec<String> = std::fs::read_dir(&out)
+            .unwrap()
+            .map(|e| e.unwrap().path().to_string_lossy().into_owned())
+            .collect();
+        files.sort();
+        assert_eq!((n, files.len()), (2, 2));
+        assert!(files[0].ends_with("0001-one.patch") && files[1].ends_with("0002-two.patch"));
+
+        op(
+            &dst,
+            &serde_json::json!({"op": "am", "paths": files}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(git(&dst, &["log", "--format=%s"]), "two\none\nbase\n");
+
+        git(&dst, &["reset", "-q", "--hard", "HEAD~2"]);
+        std::fs::write(dst.join("f"), "base\nother\n").unwrap();
+        git(&dst, &["commit", "-qam", "other"]);
+        assert!(
+            op(
+                &dst,
+                &serde_json::json!({"op": "am", "paths": files}).to_string()
+            )
+            .is_err()
+        );
+        let state = crate::repo::status(dst.to_str().unwrap()).unwrap().state;
+        assert_eq!(state, "am");
+        op(&dst, r#"{"op":"abort","state":"am"}"#).unwrap();
+        assert_eq!(git(&dst, &["log", "--format=%s"]), "other\nbase\n");
     }
 
     #[test]

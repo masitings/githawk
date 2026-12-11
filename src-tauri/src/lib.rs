@@ -231,6 +231,11 @@ async fn diff(
 }
 
 #[tauri::command]
+async fn export_patches(root: String, ids: Vec<String>, dir: String) -> Res<usize> {
+    blocking(move || inspect::export_patches(&root, &ids, &dir)).await
+}
+
+#[tauri::command]
 async fn commit_template(root: String) -> Res<Option<String>> {
     blocking(move || Ok(inspect::commit_template(&root))).await
 }
@@ -704,6 +709,7 @@ pub fn run() {
             search_code,
             clean_preview,
             commit_template,
+            export_patches,
             status,
             refs,
             diff,

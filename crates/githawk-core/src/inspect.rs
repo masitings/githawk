@@ -337,6 +337,31 @@ pub fn last_fetch(root: &str) -> Option<i64> {
     )
 }
 
+/// Writes each commit as a numbered `git format-patch` file in `dir`, in the order given; returns how many.
+pub fn export_patches(root: &str, ids: &[String], dir: &str) -> Result<usize, String> {
+    for (i, id) in ids.iter().enumerate() {
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(format!("Invalid commit id {id:?}"));
+        }
+        let n = (i + 1).to_string();
+        run(
+            Path::new(root),
+            &[
+                "format-patch",
+                "-q",
+                "-1",
+                "--start-number",
+                &n,
+                "-o",
+                dir,
+                id,
+            ],
+            None,
+        )?;
+    }
+    Ok(ids.len())
+}
+
 /// The `commit.template` file without its `#` comment lines, or None when unset, missing or only comments.
 pub fn commit_template(root: &str) -> Option<String> {
     let path = run(

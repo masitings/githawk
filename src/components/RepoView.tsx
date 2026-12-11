@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { open as pickPath } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import {
   ArrowDownToLine,
@@ -640,6 +641,23 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
   const bisect = (term: BisectTerm, id: string) => run({ op: "bisect", term, id, start: !bisecting });
 
   const multi = (row: Row) => marked.size > 1 && marked.has(row.id);
+
+  async function exportPatches(ids: string[]) {
+    const dir = await pickPath({ directory: true, title: t("Save patches in folder") });
+    if (!dir) return;
+    try {
+      const n = await api.exportPatches(root, ids, dir);
+      toast.success(n === 1 ? t("Saved {count} patch file", { count: n }) : t("Saved {count} patch files", { count: n }));
+    } catch (e) {
+      toast.error(String(e));
+    }
+  }
+
+  async function applyPatches() {
+    const picked = await pickPath({ multiple: true, title: t("Apply patch files"), filters: [{ name: t("Patches"), extensions: ["patch", "diff", "mbox", "eml"] }] });
+    const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
+    if (paths.length) run({ op: "am", paths: [...paths].sort() }, t("Patches applied"));
+  }
   // Graph index grows with age, so a higher index is an older commit.
   const byIndex = (newestFirst: boolean) => [...marked].sort((a, b) => (newestFirst ? a[1] - b[1] : b[1] - a[1])).map(([id]) => id);
 
@@ -665,6 +683,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
               ]
             : []),
           "-",
+          { label: t("Export {count} commits as patches…", { count: marked.size }), onSelect: () => exportPatches(byIndex(false)) },
           { label: t("Copy commit SHAs"), onSelect: () => navigator.clipboard.writeText(byIndex(false).join("\n")) },
         ]
       : [
@@ -693,6 +712,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
           "-",
           { label: t("Cherry-pick commit"), onSelect: () => run({ op: "cherry-pick", ids: [row.id] }, t("Cherry-picked")) },
           { label: t("Revert commit"), onSelect: () => run({ op: "revert", ids: [row.id] }, t("Reverted")) },
+          { label: t("Export as patch…"), onSelect: () => exportPatches([row.id]) },
           ...(staged
             ? [
                 { label: t("Fixup staged changes into this commit"), onSelect: () => run({ op: "fixup", id: row.id }, t("Fixup commit created")) },
@@ -1160,6 +1180,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
         ? (["feature", "release", "hotfix"] as const).map((k) => ({ id: `a:flow-${k}`, label: t("Gitflow: start {kind}…", { kind: k }), group: t("Action"), run: () => flowStart(k) }))
         : [{ id: "a:flow-init", label: t("Gitflow: initialise…"), group: t("Action"), run: flowInit }]),
       ...(flowKind ? [{ id: "a:flow-finish", label: t("Gitflow: finish {branch}…", { branch: current ?? "HEAD" }), group: t("Action"), run: flowFinish }] : []),
+      { id: "a:am", label: t("Apply patch files…"), group: t("Action"), run: applyPatches },
       { id: "a:rebase", label: t("Interactive rebase {ref}…", { ref: current ?? "HEAD" }), group: t("Action"), hint: t("pick the base commit in the graph"), run: () => toast(t("Right-click the commit to rebase from, then choose Interactive rebase.")) },
     );
     if (extras?.submodules.length) items.push({ id: "a:sub", label: t("Update submodules"), group: t("Action"), run: () => run({ op: "submodule-update" }, t("Submodules updated")) });
@@ -1328,7 +1349,7 @@ export function RepoView({ root, initial, progress, active, onOpenRepo, onOpenSe
 
       {inProgress && (
         <div role="status" className="flex items-center gap-3 border-b bg-[var(--diff-del)] px-3 py-1.5 text-sm">
-          <span className="font-medium">{t("{state} in progress", { state: status!.state[0].toUpperCase() + status!.state.slice(1) })}</span>
+          <span className="font-medium">{status!.state === "am" ? t("Applying patches") : t("{state} in progress", { state: status!.state[0].toUpperCase() + status!.state.slice(1) })}</span>
           <span className="text-muted-foreground">
             {conflicts ? (
               conflicts === 1

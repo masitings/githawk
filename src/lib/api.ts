@@ -90,6 +90,7 @@ export type Op =
   | { op: "abort"; state: string }
   | { op: "continue"; state: string }
   | { op: "clean"; ignored?: boolean }
+  | { op: "am"; paths: string[] }
   | { op: "stash-save"; message: string; untracked: boolean; staged?: boolean; paths?: string[] }
   | { op: "stash-apply"; index: number }
   | { op: "stash-pop"; index: number }
@@ -156,6 +157,7 @@ export const api = {
   findRow: (root: string, id: string) => invoke<number | null>("find_row", { root, id }),
   search: (root: string, query: string) => invoke<number[]>("search", { root, query }),
   searchCode: (root: string, text: string) => invoke<number[]>("search_code", { root, text }),
+  exportPatches: (root: string, ids: string[], dir: string) => invoke<number>("export_patches", { root, ids, dir }),
   commitTemplate: (root: string) => invoke<string | null>("commit_template", { root }),
   cleanPreview: (root: string) => invoke<{ untracked: string[]; ignored: string[] }>("clean_preview", { root }),
   status: (root: string) => invoke<Status>("status", { root }),
